@@ -255,4 +255,11 @@ class ArchiveRepositoryImpl @Inject constructor(
         database.archiveDao().deleteArchive(archive)
         return AppResult.Success(Unit)
     }
+
+    override suspend fun extractEntryToCache(
+        archivePath: String,
+        entryName: String
+    ): AppResult<File> {
+        return zipEngine.extractEntryToCache(archivePath, entryName)
+    }
 }

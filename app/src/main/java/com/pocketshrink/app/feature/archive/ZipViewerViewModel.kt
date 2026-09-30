@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.pocketshrink.app.core.common.base.BaseViewModel
 import com.pocketshrink.app.core.common.result.AppResult
+import com.pocketshrink.app.core.util.ClipboardHelper
 import com.pocketshrink.app.domain.model.Archive
 import com.pocketshrink.app.domain.model.ArchiveItem
 import com.pocketshrink.app.domain.repository.ArchiveRepository
@@ -15,6 +16,7 @@ import javax.inject.Inject
 @HiltViewModel
 class ZipViewerViewModel @Inject constructor(
     private val archiveRepository: ArchiveRepository,
+    private val clipboardHelper: ClipboardHelper,
     savedStateHandle: SavedStateHandle
 ) : BaseViewModel<ZipViewerUiState, ZipViewerUiEvent, ZipViewerUiSideEffect>(
     initialState = ZipViewerUiState(isLoading = true)
@@ -154,6 +156,29 @@ class ZipViewerViewModel @Inject constructor(
                     )
                     emitSideEffect(ZipViewerUiSideEffect.ShowToast("전체 ${allNames.size}장 압축 해제 완료"))
                     emitSideEffect(ZipViewerUiSideEffect.NavigateBack)
+                }
+            }
+
+            is ZipViewerUiEvent.CopyEntryToClipboard -> {
+                viewModelScope.launch {
+                    val archive = uiState.value.archive ?: return@launch
+                    when (val extractResult = archiveRepository.extractEntryToCache(archive.absolutePath, event.entryName)) {
+                        is AppResult.Success -> {
+                            when (val copyResult = clipboardHelper.copyImageToClipboard(extractResult.data, event.entryName)) {
+                                is AppResult.Success -> {
+                                    emitSideEffect(ZipViewerUiSideEffect.ShowToast("클립보드에 복사되었습니다. 카카오톡이나 메모장에 붙여넣으세요"))
+                                }
+                                is AppResult.Error -> {
+                                    emitSideEffect(ZipViewerUiSideEffect.ShowToast("클립보드 복사 실패: ${copyResult.exception.message}"))
+                                }
+                                else -> {}
+                            }
+                        }
+                        is AppResult.Error -> {
+                            emitSideEffect(ZipViewerUiSideEffect.ShowToast("캐시 추출 실패: ${extractResult.exception.message}"))
+                        }
+                        else -> {}
+                    }
                 }
             }
 

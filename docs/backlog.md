@@ -133,7 +133,23 @@
 
 ---
 
-### 3. Next Sprint (Sprint 2 Backlog) 🚀 (총 3건)
+### 3. Sprint 1.4: Temporary Clipboard Copy for Archived Photos 📋 (총 7건)
+
+아카이빙된 사진을 갤러리 복원 없이 외부 앱에 1회성으로 붙여넣을 수 있는 시스템 클립보드 복사 기능:
+
+| Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 파일 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`CORE-401`** | **P0** | Core/Security | `android_core_dev` | **FileProvider 및 캐시 경로 설정**: `AndroidManifest.xml`, `res/xml/file_paths.xml` | **Done** |
+| **`CORE-402`** | **P0** | Core/Engine | `android_core_dev` | **ZIP 엔트리 무손실 캐시 추출 엔진**: `ZipArchiveEngineImpl.kt`, `ArchiveRepositoryImpl.kt` (Read-only 스트리밍) | **Done** |
+| **`CORE-403`** | **P0** | Core/Util | `android_core_dev` | **클립보드 매니저 연동 및 캐시 클린업**: `ClipboardHelper.kt`, `ClipboardImageProvider.kt` 등록 | **Done** |
+| **`UI-401`** | **P0** | UI/Viewer | `android_ui_dev` | **풀스크린 포토 뷰어 클립보드 복사 액션**: `FullScreenPhotoViewerDialog.kt` 상단 툴바 버튼 및 햅틱 | **Done** |
+| **`UI-402`** | **P0** | UI/MVI | `android_ui_dev` | **ZIP 아카이브 뷰어 MVI 이벤트/스낵바 연동**: `ZipViewerScreen.kt`, `ZipViewerViewModel.kt` | **Done** |
+| **`UI-403`** | **P1** | UI/Organizer | `android_ui_dev` | **아카이브 그리드 선택 모드 클립보드 복사 바텀 버튼**: `ZipViewerScreen.kt` | **Done** |
+| **`REV-401`** | **P0** | QA/Review | `code-reviewer` | **외부 앱 붙여넣기 및 ZIP 원본 불변성 실기기 검증**: adb 클립보드 덤프 및 실기기 검증 | **In Progress** |
+
+---
+
+### 4. Next Sprint (Sprint 2 Backlog) 🚀 (총 3건)
 
 다음 스프린트(Sprint 2)에서 고도화할 P2 태스크 목록입니다:
 

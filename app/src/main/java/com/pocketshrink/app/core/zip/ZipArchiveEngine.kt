@@ -113,6 +113,8 @@ interface ZipArchiveEngine {
     ): Flow<ZipRestoreProgress>
 
     suspend fun verifyIntegrity(archivePath: String): AppResult<Boolean>
+
+    suspend fun extractEntryToCache(archivePath: String, entryName: String): AppResult<File>
 }
 
 /**
@@ -454,6 +456,36 @@ class ZipArchiveEngineImpl @Inject constructor(
                 onFailure = { AppResult.Error(AppException.GeneralException(it)) }
             )
         }
+
+    override suspend fun extractEntryToCache(
+        archivePath: String,
+        entryName: String
+    ): AppResult<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val zipFile = ZipFile(archivePath)
+            val header = zipFile.getFileHeader(entryName)
+                ?: throw IllegalArgumentException("엔트리를 찾을 수 없습니다: $entryName")
+
+            val cacheDir = File(context.cacheDir, "clipboard").apply {
+                if (!exists()) mkdirs()
+            }
+
+            val extension = header.fileName.substringAfterLast('.', "jpg")
+            val baseName = header.fileName.substringBeforeLast('.').replace(Regex("[^a-zA-Z0-9_]"), "_")
+            val cacheFile = File(cacheDir, "clip_${System.currentTimeMillis()}_${baseName}.${extension}")
+
+            zipFile.getInputStream(header).use { input ->
+                FileOutputStream(cacheFile).use { output ->
+                    input.copyTo(output)
+                }
+            }
+
+            cacheFile
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(AppException.GeneralException(it)) }
+        )
+    }
 
     private fun guessMimeType(fileName: String): String {
         return when (fileName.substringAfterLast('.', "").lowercase()) {

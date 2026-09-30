@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.Button
@@ -71,6 +72,7 @@ fun FullScreenPhotoViewerDialog(
     isLoading: Boolean = false,
     restoreButtonText: String? = null,
     onRestoreClick: (() -> Unit)? = null,
+    onCopyClick: (() -> Unit)? = null,
     onDismissRequest: () -> Unit
 ) {
     var showControls by remember { mutableStateOf(true) }
@@ -163,6 +165,16 @@ fun FullScreenPhotoViewerDialog(
                                     color = Color.White.copy(alpha = 0.75f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        if (onCopyClick != null) {
+                            IconButton(onClick = onCopyClick) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = "클립보드 복사",
+                                    tint = Color.White
                                 )
                             }
                         }

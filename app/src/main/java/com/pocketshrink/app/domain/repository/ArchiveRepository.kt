@@ -74,4 +74,9 @@ interface ArchiveRepository {
      * 아카이브 삭제
      */
     suspend fun deleteArchive(archiveId: String): AppResult<Unit>
+
+    /**
+     * 아카이브 내부 사진을 클립보드 공유용 임시 캐시 파일로 무손실 추출 (원본 ZIP 불변)
+     */
+    suspend fun extractEntryToCache(archivePath: String, entryName: String): AppResult<java.io.File>
 }

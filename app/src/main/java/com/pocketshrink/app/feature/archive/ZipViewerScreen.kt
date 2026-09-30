@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.FolderZip
@@ -123,6 +124,7 @@ sealed interface ZipViewerUiEvent : UiEvent {
     data class SetCategoryFilter(val category: String) : ZipViewerUiEvent
     data object RestoreSelectedPhotos : ZipViewerUiEvent
     data object RestoreAllPhotos : ZipViewerUiEvent
+    data class CopyEntryToClipboard(val entryName: String) : ZipViewerUiEvent
     data object ShareArchive : ZipViewerUiEvent
     data object NavigateBack : ZipViewerUiEvent
 }
@@ -257,34 +259,102 @@ fun ZipViewerScreen(
                     .align(Alignment.BottomCenter)
                     .padding(16.dp)
             ) {
-                Button(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onEvent(ZipViewerUiEvent.RestoreSelectedPhotos)
-                        coroutineScope.launch {
-                            snackbarHostState.showSnackbar("${uiState.selectedItemIds.size}장의 원본이 앨범으로 성공적으로 복원되었습니다!")
+                if (uiState.selectedItemIds.size == 1) {
+                    val singleSelectedId = uiState.selectedItemIds.first()
+                    val singleItem = uiState.items.find { it.archiveItemId == singleSelectedId }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (singleItem != null) {
+                                    onEvent(ZipViewerUiEvent.CopyEntryToClipboard(singleItem.entryName))
+                                }
+                            },
+                            shape = ActionButtonShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = DeepAmethyst,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(52.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "📋 복사",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
-                    },
-                    shape = ActionButtonShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = CleanMint,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Unarchive,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "📂 선택한 ${uiState.selectedItemIds.size}장 원본 폴더로 복원 (Unzip)",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
+
+                        Button(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onEvent(ZipViewerUiEvent.RestoreSelectedPhotos)
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("1장의 원본이 앨범으로 성공적으로 복원되었습니다!")
+                                }
+                            },
+                            shape = ActionButtonShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = CleanMint,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .weight(1.8f)
+                                .height(52.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Unarchive,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "📂 복원 (Unzip)",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onEvent(ZipViewerUiEvent.RestoreSelectedPhotos)
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar("${uiState.selectedItemIds.size}장의 원본이 앨범으로 성공적으로 복원되었습니다!")
+                            }
+                        },
+                        shape = ActionButtonShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = CleanMint,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Unarchive,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "📂 선택한 ${uiState.selectedItemIds.size}장 원본 폴더로 복원 (Unzip)",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
 
@@ -375,6 +445,10 @@ fun ZipViewerScreen(
                     onEvent(ZipViewerUiEvent.DismissPreview)
                     onEvent(ZipViewerUiEvent.ToggleItemSelection(previewItem.archiveItemId))
                     onEvent(ZipViewerUiEvent.RestoreSelectedPhotos)
+                },
+                onCopyClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onEvent(ZipViewerUiEvent.CopyEntryToClipboard(previewItem.entryName))
                 },
                 onDismissRequest = { onEvent(ZipViewerUiEvent.DismissPreview) }
             )
