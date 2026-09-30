@@ -145,11 +145,29 @@
 | **`UI-401`** | **P0** | UI/Viewer | `android_ui_dev` | **풀스크린 포토 뷰어 클립보드 복사 액션**: `FullScreenPhotoViewerDialog.kt` 상단 툴바 버튼 및 햅틱 | **Done** |
 | **`UI-402`** | **P0** | UI/MVI | `android_ui_dev` | **ZIP 아카이브 뷰어 MVI 이벤트/스낵바 연동**: `ZipViewerScreen.kt`, `ZipViewerViewModel.kt` | **Done** |
 | **`UI-403`** | **P1** | UI/Organizer | `android_ui_dev` | **아카이브 그리드 선택 모드 클립보드 복사 바텀 버튼**: `ZipViewerScreen.kt` | **Done** |
-| **`REV-401`** | **P0** | QA/Review | `code-reviewer` | **외부 앱 붙여넣기 및 ZIP 원본 불변성 실기기 검증**: adb 클립보드 덤프 및 실기기 검증 | **In Progress** |
+| **`REV-401`** | **P0** | QA/Review | `code-reviewer` | **외부 앱 붙여넣기 및 ZIP 원본 불변성 실기기 검증**: adb 클립보드 덤프 및 실기기 검증 | **Done** |
 
 ---
 
-### 4. Next Sprint (Sprint 2 Backlog) 🚀 (총 3건)
+### 4. Sprint 1.5: Cleanup Hub Rework, Pinch Zoom & Archive Merge 📋 (총 8건)
+
+사장님의 신규 리워크 지시사항(메인 정리 허브 4탭, 하단 탭 명칭 개편, 스와이프 핀치 줌, 앨범 롱터치 선택 모드, 아카이브 병합/분기) 스프린트 태스크:
+
+| Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 파일 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`CORE-501`** | **P0** | Core/Engine | `android_core_dev` | **ZipArchiveEngine 아카이브 병합(Append/Merge) 구현**: 기존 .zip에 사진 추가, 무결성 보존 및 Room DB 동기화 (`ZipArchiveEngine.kt`, `ArchiveRepositoryImpl.kt`) | **To-Do** |
+| **`CORE-502`** | **P0** | Core/Engine | `android_core_dev` | **동일 아카이브 감지 및 자동 네이밍 넘버링 로직**: `archiveName (2).zip` 자동 생성 유틸 (`ZipArchiveEngine.kt`) | **To-Do** |
+| **`CORE-503`** | **P0** | Core/Repo | `android_core_dev` | **월별 사진 및 카테고리별 사진 쿼리/그룹화 파이프라인**: `PhotoDao`, `PhotoRepositoryImpl` 월별 및 앨범/기타 분류 로직 | **To-Do** |
+| **`UI-501`** | **P0** | UI/Nav | `android_ui_dev` | **하단 탭 메뉴 개편**: `[정리하기]`, `[앨범]`, `[스크린샷 정리]` 라우팅 및 아이콘 갱신 (`PocketShrinkNavHost.kt`) | **To-Do** |
+| **`UI-502`** | **P0** | UI/Hub | `android_ui_dev` | **메인 정리 허브 프로토타입 구현**: 상단 "정리하기", 4개 서브탭(최근/월별/앨범/기타), 스와이프 진입 CTA (`CleanupHubScreen.kt`, `CleanupHubViewModel.kt`) | **To-Do** |
+| **`UI-503`** | **P0** | UI/Viewer | `android_ui_dev` | **스와이프 사진 탭 시 핀치 줌 풀스크린 뷰어 구현**: `detectTransformGestures` 확대/축소/팬 제스처 (`FullScreenPhotoViewerDialog.kt`, `SwipeCardDeck.kt`) | **To-Do** |
+| **`UI-504`** | **P0** | UI/Folder | `android_ui_dev` | **앨범 폴더 상세 사진 롱터치 선택 모드 전환**: `combinedClickable(onLongClick = ...)` 연동 (`FolderDetailScreen.kt`) | **To-Do** |
+| **`UI-505`** | **P0** | UI/Archive | `android_ui_dev` | **아카이브 병합 vs 신규 분기 선택 다이얼로그/바텀시트 연동**: 기존 아카이브 감지 시 병합/분기 모달 표출 (`ZipArchiveBottomSheet.kt`) | **To-Do** |
+| **`REV-501`** | **P0** | QA/Review | `code-reviewer` | **에뮬레이터 실기기 런타임 전수 검증**: 4탭 전환, 핀치 줌, 롱터치 선택, 2+2 압축 시 4장 보존 검증 | **To-Do** |
+
+---
+
+### 5. Next Sprint (Sprint 2 Backlog) 🚀 (총 3건)
 
 다음 스프린트(Sprint 2)에서 고도화할 P2 태스크 목록입니다:
 
