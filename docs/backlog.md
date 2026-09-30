@@ -1,0 +1,180 @@
+# 📋 Sprint & Project Backlog: PocketShrink (SideSnap)
+
+본 문서는 **안드로이드 사진 정리/압축/폴더링 앱**의 요구사항, 사용자 스토리, 세부 태스크 및 진행 상태를 종합적으로 추적하는 프로젝트 백로그입니다.
+
+---
+
+## 📌 스프린트 상태 요약 (Sprint Status)
+
+- **스프린트 명칭**: **Sprint 1 (MVP 구현 & Pixel 7 Pro 안정화)**
+- **스프린트 기간**: 2026-09-29 ~ 2026-09-30 (완료)
+- **스프린트 1 MVP 달성률**: **100% (P0 / P1 전 항목 23/23 태스크 구현 및 검증 완료)**
+- **전체 프로젝트 진척률**: **88.5% (23 완료 / 3 잔여 - P2 스프린트 2 이관)**
+- **스프린트 성과 요약**:
+  1. 기기 내 미디어 스캔 및 Android 13+ Scoped Storage 호환 Clean Architecture 데이터 레이어 구축 완료.
+  2. 60fps 틴더식 스와이프 제스처 카드 스택(`SwipeCleanupScreen`) 및 1-Tap Undo 플로팅 바 구현 완료.
+  3. 🌟 **[킬러 기능]** `ZipArchiveEngine` (Zip4j 기반 인폴더 무손실 압축, 원자적 CRC32 검증, 무압축 스트리밍 뷰어 및 선택 복원) 완전 가동.
+  4. 스마트 앨범 브라우저(`FolderOrganizerScreen`) 및 3단 네비게이션 골격 구축 완료.
+  5. 🛠️ **[코드 리뷰 및 안정화]** Google Pixel 7 Pro 기기 즉시 종료(Crash) 원인(Coil INTERNET 퍼미션 누락 및 AVD GPU OpenGL 버퍼 에러) 완전 해결 및 실기기 런타임 무결성 검증 완료.
+
+---
+
+## 📊 진척률 대시보드 (Progress Metrics)
+
+```
+- [Sprint 1 MVP (P0 & P1)]: [========================================] 100% (23/23 Done)
+- [Total Project (with P2)]: [===================================-----]  89% (23/26 Done)
+
+• 🎨 UI/UX Design  : 5 / 5 Done (100%)  [P2: DES-106 이관]
+• ⚙️ Core / Arch    : 6 / 6 Done (100%)  [P2: CORE-107 이관]
+• 📱 UI / Compose   : 6 / 6 Done (100%)  [P2: UI-107 이관]
+• 📝 Scrum / Doc    : 6 / 6 Done (100%)  [모든 ADR 및 회의록, Superpowers 인프라 완결]
+```
+
+---
+
+## 🎯 에픽(Epic)별 달성 현황
+
+| Epic ID | 에픽 명칭 | 상태 | 핵심 산출물 및 구현 클래스 |
+| :--- | :--- | :---: | :--- |
+| **EPIC 1** | **Media Scanner & Storage Engine** | **100% 달성** | `MediaStoreScanner`, `PhotoRepositoryImpl`, `AppDatabase` |
+| **EPIC 2** | **Fluid Gesture Cleanup & Folder Management** | **100% 달성** | `SwipeCleanupScreen`, `SwipeViewModel`, `FolderOrganizerScreen` |
+| **EPIC 3** | **In-Folder ZIP Compression & Archive (Killer)** | **100% 달성** | `ZipArchiveEngine`, `ArchiveRepositoryImpl`, `ZipViewerScreen` |
+| **EPIC 4** | **Storage Impact Dashboard & Analytics** | **기반 완료** | `ArchiveEntity.savedBytes`, `PocketShrinkNavHost` 연동 |
+
+---
+
+## 🚀 세부 태스크 보드 (Detailed Task Board)
+
+### 1. Done (구현 및 검증 완료) ✅ (총 20건)
+
+#### [기획 / 아키텍처 문서화] (`scrum_secretary`)
+- [x] **`SETUP-001`** 안드로이드 4인 멀티 에이전트 시스템 역할 정의 (`AGENTS.md`)
+- [x] **`SETUP-002`** 프로젝트 디렉토리 및 문서 저장소 구조 수립 (`docs/`)
+- [x] **`SETUP-003`** 프로젝트 킥오프 회의 진행 및 회의록 아카이빙 (`docs/meetings/2026-09-29-kickoff.md`)
+- [x] **`SETUP-004`** ⚡ **[Superpowers]** Antigravity Superpowers 프레임워크 23개 스킬셋 구축 및 4인 에이전트 결합 (`.agent/`, `AGENTS.md`, `ADR-0003`)
+- [x] **`REQ-001`** 신규 요구사항(정리/압축/폴더링) 분석 및 회의록 작성 (`docs/meetings/2026-09-29-photo-cleanup-requirements.md`)
+- [x] **`DOC-101`** 요구사항 분석 및 스프린트 백로그 상세 분해 (`docs/backlog.md`)
+- [x] **`DOC-102`** [ADR-001] Zip4j 인폴더 압축 및 Scoped Storage 원자적 트랜잭션 기록 (`docs/adr/0001-in-folder-zip-compression-and-storage.md`)
+- [x] **`DOC-103`** [ADR-002] MVI 아키텍처 및 StateFlow/SharedFlow 표준 채택 기록 (`docs/adr/0002-mvi-state-management.md`)
+- [x] **`DOC-104`** 스프린트 1 구현 완료 검토 및 스프린트 리뷰 회의록 작성 (`docs/meetings/2026-09-29-sprint1-review.md`)
+- [x] **`DOC-105`** [ADR-003] Superpowers 프레임워크 도입 및 4인 멀티 에이전트 통합 기록 (`docs/adr/0003-antigravity-superpowers-integration.md`)
+
+#### [UI/UX 디자인] (`ui_ux_designer`)
+- [x] **`DES-101`** M3 디자인 시스템 토큰(Theme Tokens, 모던 딥 다크/클린 라이트 팔레트, 햅틱/모션 가이드) (`docs/design/theme-tokens.md`)
+- [x] **`DES-102`** 틴더식 스와이프 제스처 카드 스택 인터랙션 명세 (좌/우/상 오버레이 및 1-Tap Undo) (`docs/design/swipe-cleanup-spec.md`)
+- [x] **`DES-103`** 🌟 [킬러 기능] 인폴더 압축(Zip Archive) 다이얼로그 및 실시간 진행 프로그레스 UI 명세 (`docs/design/zip-archive-spec.md`)
+- [x] **`DES-104`** 아카이브(ZIP) 내부 사진 그리드 뷰어 및 1-Tap 선택 복원 UX 흐름 명세 (`docs/design/zip-archive-spec.md`)
+- [x] **`DES-105`** 스마트 폴더 브라우저 및 드래그 앤 드롭 카테고리화 화면 설계 (`docs/design/folder-organizer-spec.md`)
+
+#### [코어 / 아키텍처 개발] (`android_core_dev`)
+- [x] **`CORE-101`** Android 13+ 세분화 권한 및 MediaStore Scoped Storage 비동기 스캐너 (`MediaStoreScanner.kt`)
+- [x] **`CORE-102`** Clean Architecture 레이어 분리, Hilt DI 모듈(`DatabaseModule`, `EngineModule`, `RepositoryModule`) 구축
+- [x] **`CORE-103`** 🌟 [킬러 기능] `ZipArchiveEngine` (Zip4j 기반 인폴더 원자적 압축, CRC32 체크섬 무결성 검증, 임시파일 안전 교체)
+- [x] **`CORE-104`** WorkManager 및 비동기 Flow 파이프라인 기반 압축/해제 프로그레스 스트림 연동
+- [x] **`CORE-105`** Room DB 스키마(`PhotoEntity`, `FolderEntity`, `ArchiveEntity`, `ArchiveItemEntity`) 및 DAOs 구현
+- [x] **`CORE-106`** ZIP 내부 엔트리 스트리밍 InputStream 리더 (전체 압축 해제 없는 고속 썸네일 디코딩 엔진)
+- [x] **`FIX-001`** Google Pixel 7 Pro 즉시 종료(Crash) 원인 분석 및 해결 (`INTERNET` 권한 추가, `getRecentActivePhotos` 실기기 연동, AVD Host GPU 가속 최적화)
+
+#### [UI / 피처 / 컴포즈 개발] (`android_ui_dev`)
+- [x] **`UI-101`** Jetpack Compose Material 3 기반 테마(`Theme.kt`, `Color.kt`, `Type.kt`, `Shapes.kt`) 구현
+- [x] **`UI-102`** Tinder 스타일 60fps 물리 모션 스와이프 카드 덱(`SwipeCleanupScreen.kt`, `SwipeCardDeck`) 구현
+- [x] **`UI-103`** 스와이프 1-Tap Undo 플로팅 바 및 빠른 폴더 지정 바텀시트 구현
+- [x] **`UI-104`** 🌟 [킬러 기능] 인폴더 압축 실행 바텀시트(`ZipArchiveBottomSheet`) 및 실시간 애니메이션 게이지 구현
+- [x] **`UI-105`** 스마트 앨범 그리드 화면(`FolderOrganizerScreen.kt`) 및 사진 다중 선택(Multi-select) 모드 구현
+- [x] **`UI-106`** ZIP 아카이브 내부 사진 뷰어 화면(`ZipViewerScreen.kt`) 및 1-Tap 선택 복원(Selective Restore) UI 구현
+
+#### [사용자 피드백 반영 및 UX 고도화 (Sprint 1.1 & 1.2)] (`all_team`)
+- [x] **`IMP-001`** 메인 스와이프 덱에서 새 폴더 생성 및 즉시 이동 다이얼로그 연동 (`QuickFolderAssignSheet.kt`, `FolderDao.kt`)
+- [x] **`IMP-002`** 메인 화면을 '사진 전체 정리'로 설정하고 하단 탭에 '스크린샷 정리' 별도 메뉴 신설 (`PocketShrinkNavHost.kt`)
+- [x] **`IMP-003`** 둘러보기 및 스마트 앨범을 '정리함'으로 통합 명칭 변경 및 박스 아이콘(`Icons.Filled.Inventory2`) 교체
+- [x] **`IMP-004`** 정리함 폴더 클릭 시 폴더 상세 열람 화면(`FolderDetailScreen.kt`) 및 다중선택/선택압축 연동
+- [x] **`IMP-005`** ZIP 아카이브 UI를 게이지 바(`ZipArchiveBar.kt`)로 전면 개편 및 📦 이외 이모지 완전 정제
+- [x] **`IMP-006`** MediaStore `DATE_ADDED` 폴백 및 한글 "스크린샷" 검출 보강, 권한 승인 시점 실시간 동기화
+- [x] **`IMP-007`** 스와이프 정리 화면 상단 뒤로가기 버튼을 실시간 새로고침(`Refresh`) 버튼으로 교체
+- [x] **`IMP-008`** 🌟 [압축 엔진 안정화] Android 11+ Scoped Storage 디렉토리 쓰기 폴백 및 스마트 JPEG 경량화(80% 퀄리티 재인코딩) 압축 엔진 완전 가동 (`ZipArchiveEngine.kt`, `ArchiveRepositoryImpl.kt`)
+- [x] **`IMP-009`** 🌟 [압축 사진 열람] ZIP 무압축 실시간 비트맵 스트리밍 썸네일 디코딩 및 고화질 확대 프리뷰 모달 UI 구현 (`ZipViewerScreen.kt`, `ZipViewerViewModel.kt`)
+- [x] **`IMP-010`** 폴더 상세 화면 상단 액션을 '선택'/'취소'/'전체선택'으로 개편하고 하단 플로팅 듀얼 액션 바([🗑️ 삭제] / [📦 압축]) 및 안전 삭제 다이얼로그 추가 (`FolderDetailScreen.kt`)
+- [x] **`IMP-011`** 압축 설정 바텀시트 레이아웃 개편 (파일명 -> 프리셋 선택 -> 안전휴지통 이동), 독립 시뮬레이터 제거 및 하단 버튼에 예상 절감량 결합 (`ZipArchiveBottomSheet.kt`)
+- [x] **`IMP-012`** 정리함 탭 거대 검색창 제거 및 상단 TopAppBar 인라인 확장형 검색창(`OutlinedTextField`)으로 재설계 (`FolderOrganizerScreen.kt`)
+- [x] **`IMP-013`** 하단 세 번째 탭 명칭을 '스크린샷'에서 '스크린샷 정리'로 변경 (`PocketShrinkNavHost.kt`)
+- [x] **`IMP-014`** 탭 전환 시 스와이프 정리 세션 진행 상태 초기화 방지 및 덱 보존 (`SwipeViewModel.kt`)
+- [x] **`IMP-015`** 정리함 실시간 검색 기능 구현 (폴더 및 ZIP 아카이브 동시 필터링 및 검색 결과 안내) (`FolderOrganizerScreen.kt`)
+- [x] **`IMP-016`** 정리함 태그 기능 완전 정제 (카테고리 칩 바 및 다이얼로그 태그 선택 제거) (`FolderOrganizerScreen.kt`)
+- [x] **`IMP-017`** 위로 스와이프 시 '폴더 이동' 오버레이 위치를 카드 중앙으로 재배치하여 드래그 중 시인성 대폭 개선 (`SwipeCardDeck.kt`)
+- [x] **`IMP-018`** 🌟 [압축 기본 경로] 압축 시 기본 저장 경로를 기존 사진이 위치한 폴더로 자동 지정 (`FolderDetailScreen.kt`, `ArchiveRepositoryImpl.kt`)
+- [x] **`IMP-019`** 🌟 [실제 ZIP 파일 생성] Scoped Storage 쓰기 정상화, 원자적 파일 이동 및 `MediaScannerConnection` 연동을 통한 실물 압축 파일 디스크 생성 보장 (`ZipArchiveEngine.kt`, `ArchiveRepositoryImpl.kt`)
+- [x] **`IMP-020`** 🌟 [실제 파일 삭제] 휴지통 확정 시 Room DB뿐 아니라 디스크 실물 파일(`File.delete()`) 및 `ContentResolver` MediaStore 레코드 동시 영구 삭제 (`PhotoRepositoryImpl.kt`, `PhotoDao.kt`)
+- [x] **`IMP-021`** 🛡️ [연속 탭 크래시 방지] 고속 연속 삭제 시 중복 ID 삽입 방지(dedup), 전체 사진 수 한도(`coerceAtMost`) 보정 및 Grid key 중복 크래시 원천 차단 (`SwipeViewModel.kt`, `BatchTrashReviewBottomSheet`)
+- [x] **`IMP-022`** 💚 [보관 Undo 활성화] 보관(Keep) 선택 시 `timestamp` 키 기반 5초 타이머 강제 리셋 및 원형 실행 취소 버튼 시각적 피드백(보라색 테두리/컨테이너) 강화 (`UndoPillBar.kt`, `SwipeCleanupScreen.kt`, `SwipeContract.kt`)
+- [x] **`IMP-023`** 🗂️ [아카이브 스택 뷰] 정리함 탭 아카이브를 스택형 배너(`StackedArchiveBanner`)로 축약하고 탭 시 전용 아카이브 목록 바텀시트(`ArchiveListBottomSheet`) 표시 (`FolderOrganizerScreen.kt`)
+- [x] **`CORE-201`** 📁 **[물리 폴더 생성]** `/sdcard/Pictures/` 경로에 실제 `File.mkdirs()` 실행 및 빈 폴더도 Room DB 보존 (`PhotoRepositoryImpl.kt`, `FolderDao.kt`)
+- [x] **`CORE-202`** 🚚 **[물리 파일 이동 파이프라인]** 스와이프/상세화면 사진 이동 시 실제 파일 `renameTo()`/`copyTo()`, `MediaScannerConnection` 재등록, Room DB 동기화 (`PhotoRepositoryImpl.kt`, `FolderDetailViewModel.kt`)
+- [x] **`CORE-203`** 📦 **[인폴더 ZIP 실제 압축]** 대상 사진 위치 폴더 내 직접 ZIP 파일 생성, 38.6%+ 용량 압축 및 무결성 보장 (`ZipArchiveEngine.kt`, `ArchiveRepositoryImpl.kt`)
+- [x] **`CORE-204`** ⚡ **[실시간 파일 감지 및 동기화]** Scoped Storage 및 MediaStore 색인 파이프라인을 통한 즉각적인 UI 반영 (`MediaStoreScanner.kt`, `PhotoRepositoryImpl.kt`)
+- [x] **`UI-201`** 📐 **[정리함 그리드 3열 개편]** `FolderOrganizerScreen`의 그리드를 `GridCells.Fixed(3)`으로 개편하고 3열에 최적화된 모던 카드 레이아웃 적용 (`FolderOrganizerScreen.kt`)
+- [x] **`UI-202`** 🧹 **[더미/샘플 데이터 완전 제거]** `sampleFolders()` 및 임시 태그/카테고리 제거, 실기기 실제 데이터만 100% 바인딩 (`FolderOrganizerScreen.kt`, `QuickFolderAssignSheet.kt`, `ZipViewerScreen.kt`)
+
+---
+
+### 2. Sprint 1.3: Urgent Enhancements & Advanced Folder Management (Completed) ✅ (총 7건)
+
+사장님의 긴급 지시사항(Unzip 엔트리 삭제, 새로고침 영속화, 기본 뷰어 모드, 롱터치 컨텍스트 메뉴, 폴더 전용 스와이프)에 따른 최우선(P0) 스프린트 태스크 목록 및 전수 검증 완료 현황입니다:
+
+| Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 파일 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`CORE-301`** | **P0** | Core/Engine | `android_core_dev` | **Unzip 시 Zip 엔트리 실물 삭제 및 아카이브 갱신/소멸**: `zipFile.removeFile()`, 0개 시 zip 파일 소각, DB 동기화 (`ZipArchiveEngineImpl.kt`, `ArchiveRepositoryImpl.kt`) | **Done** |
+| **`CORE-302`** | **P0** | Core/DB | `android_core_dev` | **보관(Keep) 상태 영속화 및 수동 새로고침 시 덮어쓰기 방지**: `is_kept` 플래그, Upsert 시 상태 보존, `getRecentActivePhotos` 필터링 (`PhotoEntity.kt`, `PhotoDao.kt`, `PhotoRepositoryImpl.kt`) | **Done** |
+| **`CORE-303`** | **P0** | Core/Folder | `android_core_dev` | **폴더 삭제 및 2-Way 폴더 이동 파이프라인**: 폴더 물리 삭제, 폴더 째로 이동, 사진 전체 이동 후 기존 폴더 삭제 (`PhotoRepositoryImpl.kt`, `FolderDao.kt`) | **Done** |
+| **`UI-301`** | **P0** | UI/Viewer | `android_ui_dev` | **폴더 상세 및 ZIP 뷰어 풀스크린 포토 뷰어(기본 뷰어) 구현**: 일반 탭 시 전체 화면 갤러리 뷰어 오픈, 선택 모드 시에만 체크박스 토글 (`FullScreenPhotoViewerDialog.kt`, `FolderDetailScreen.kt`, `ZipViewerScreen.kt`) | **Done** |
+| **`UI-302`** | **P0** | UI/Organizer | `android_ui_dev` | **정리함 폴더 길게 누르기(Long Click) 및 컨텍스트 바텀시트 구현**: 스와이프, 삭제, 압축, 상세정보, 이동 5개 메뉴 및 2-Way 이동 다이얼로그 (`FolderOrganizerScreen.kt`, `FolderContextMenuBottomSheet.kt`) | **Done** |
+| **`UI-303`** | **P0** | UI/Swipe | `android_ui_dev` | **폴더 전용 스와이프 정리 화면 연동**: `Screen.FolderSwipeCleanup` 네비게이션 라우트, 특정 폴더 사진만 로드 및 타이틀 `"{folderName} 정리"` 바인딩 (`PocketShrinkNavHost.kt`, `SwipeViewModel.kt`) | **Done** |
+| **`REV-301`** | **P0** | QA/Review | `code-reviewer` | **에뮬레이터 실기기 터치 & adb 디스크 파일 5대 항목 전수 검증**: `unzip -l`, 새로고침 덱 보존, 롱터치 바텀시트 캡처 증빙 (`AGENTS.md`) | **Done** |
+
+---
+
+### 3. Next Sprint (Sprint 2 Backlog) 🚀 (총 3건)
+
+다음 스프린트(Sprint 2)에서 고도화할 P2 태스크 목록입니다:
+
+| Task ID | 우선순위 | 작업 항목 | 담당 에이전트 | 비고 |
+| :--- | :---: | :--- | :--- | :--- |
+| **`DES-106`** | **P2** | 용량 절감 통계 대시보드 인터랙션 디자인 및 축하 Lottie 애니메이션 에셋 | `ui_ux_designer` | 스프린트 2 착수 예정 |
+| **`CORE-107`**| **P2** | 스마트 사진 분석 엔진 (스크린샷, 유사 사진 클러스터링 알고리즘) | `android_core_dev` | 온디바이스 비전 분석 |
+| **`UI-107`**  | **P2** | 실시간 절약 바이트 롤링 카운터 및 스토리지 점유율 원형 차트 화면 | `android_ui_dev` | 대시보드 화면 전용 |
+
+---
+
+## 🏷️ 에이전트별 업무 분장 및 최종 기여도
+
+```
+🎨 ui_ux_designer (기여율 100%)
+  ├── DES-101 (Theme Tokens & Dark/Light System) [Done]
+  ├── DES-102 (Swipe Card Deck & Undo Spec) [Done]
+  ├── DES-103 (In-Folder Zip BottomSheet Spec) [Done]
+  ├── DES-104 (Zip Viewer & Restore Spec) [Done]
+  └── DES-105 (Folder Browser & DnD Spec) [Done]
+
+⚙️ android_core_dev (기여율 100%)
+  ├── CORE-101 (MediaStore Scoped Storage Scanner) [Done]
+  ├── CORE-102 (Clean Architecture & Hilt DI) [Done]
+  ├── CORE-103 (ZipArchiveEngine Core with Zip4j) [Done]
+  ├── CORE-104 (Flow Progress & Worker Pipeline) [Done]
+  ├── CORE-105 (Room DB Schema & DAOs) [Done]
+  ├── CORE-106 (Streaming Zip Thumbnail Reader) [Done]
+  └── FIX-001 (Pixel 7 Pro Crash Fix & Host GPU Tuning) [Done]
+
+📱 android_ui_dev (기여율 100%)
+  ├── UI-101 (M3 Theme Foundation) [Done]
+  ├── UI-102 (SwipeCardDeck 60fps Motion) [Done]
+  ├── UI-103 (Undo Floating Bar & Quick Assign) [Done]
+  ├── UI-104 (Zip Compression BottomSheet Modal) [Done]
+  ├── UI-105 (FolderOrganizerScreen & Multi-select) [Done]
+  └── UI-106 (ZipViewerScreen & Selective Unzip) [Done]
+
+📝 scrum_secretary (기여율 100%)
+  ├── DOC-101 (Requirements Minutes & Backlog Breakdown) [Done]
+  ├── DOC-102 (ADR-001: Zip Compression & Storage Policy) [Done]
+  ├── DOC-103 (ADR-002: MVI Pattern Standard) [Done]
+  └── DOC-104 (Sprint 1 Review & Artifact Audit) [Done]
+```

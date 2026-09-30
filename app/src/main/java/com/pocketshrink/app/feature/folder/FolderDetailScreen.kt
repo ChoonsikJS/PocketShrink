@@ -1,0 +1,433 @@
+package com.pocketshrink.app.feature.folder
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.pocketshrink.app.domain.model.Photo
+import com.pocketshrink.app.feature.archive.ZipArchiveBar
+import com.pocketshrink.app.feature.archive.ZipArchiveBottomSheet
+import com.pocketshrink.app.ui.theme.ActionButtonShape
+import com.pocketshrink.app.ui.theme.CleanMint
+import com.pocketshrink.app.ui.theme.OceanBlue
+import com.pocketshrink.app.ui.theme.VividCoral
+
+/**
+ * 📁 폴더 상세 열람 화면 (Folder Detail Screen)
+ * 선택한 폴더 내의 사진 목록과 ZIP 압축 아카이브를 열람하고,
+ * 사진 선택 시 하단 플로팅 듀얼 액션 바([🗑️ 삭제] / [📦 압축])를 통해 원하는 작업을 수행할 수 있습니다.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FolderDetailScreen(
+    uiState: FolderDetailUiState,
+    onEvent: (FolderDetailUiEvent) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var viewingPhoto by remember { mutableStateOf<Photo?>(null) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = uiState.folderName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "사진 ${uiState.photos.size}장" +
+                                    if (uiState.archives.isNotEmpty()) " · 아카이브 ${uiState.archives.size}개" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = { onEvent(FolderDetailUiEvent.NavigateBack) }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "뒤로가기"
+                        )
+                    }
+                },
+                actions = {
+                    if (uiState.isSelectionMode) {
+                        TextButton(onClick = { onEvent(FolderDetailUiEvent.ClearSelection) }) {
+                            Text("취소")
+                        }
+                        if (uiState.selectedPhotoIds.size == uiState.photos.size && uiState.photos.isNotEmpty()) {
+                            TextButton(onClick = { onEvent(FolderDetailUiEvent.ClearSelection) }) {
+                                Text("선택 해제")
+                            }
+                        } else if (uiState.photos.isNotEmpty()) {
+                            TextButton(onClick = { onEvent(FolderDetailUiEvent.SelectAllPhotos) }) {
+                                Text("전체 선택")
+                            }
+                        }
+                    } else if (uiState.photos.isNotEmpty()) {
+                        TextButton(onClick = { onEvent(FolderDetailUiEvent.ToggleSelectionMode) }) {
+                            Text("선택")
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+        modifier = modifier
+    ) { paddingValues ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            if (uiState.isLoading) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = OceanBlue)
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 12.dp,
+                        bottom = if (uiState.selectedPhotoIds.isNotEmpty()) 88.dp else 16.dp
+                    )
+                ) {
+                    // 1. 해당 폴더 내 ZIP 아카이브 바 목록 (존재할 경우)
+                    if (uiState.archives.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = "보관된 압축 아카이브 (${uiState.archives.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                        }
+
+                        items(uiState.archives, key = { it.archiveId }) { archive ->
+                            ZipArchiveBar(
+                                archive = archive,
+                                onClick = { onEvent(FolderDetailUiEvent.ClickArchive(archive.archiveId)) },
+                                modifier = Modifier.padding(bottom = 10.dp)
+                            )
+                        }
+
+                        item {
+                            Spacer(modifier = Modifier.height(16.dp))
+                        }
+                    }
+
+                    // 2. 사진 목록 헤더
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "사진 목록 (${uiState.photos.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (uiState.selectedPhotoIds.isNotEmpty()) {
+                                Text(
+                                    text = "${uiState.selectedPhotoIds.size}장 선택됨",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CleanMint,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    // 3. 사진 그리드 렌더링
+                    if (uiState.photos.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 48.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "폴더에 사진이 없습니다.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else {
+                        val rows = uiState.photos.chunked(3)
+                        items(rows) { rowPhotos ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                rowPhotos.forEach { photo ->
+                                    val isSelected = photo.id in uiState.selectedPhotoIds
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(1f)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                if (uiState.isSelectionMode) {
+                                                    onEvent(FolderDetailUiEvent.TogglePhotoSelection(photo.id))
+                                                } else {
+                                                    viewingPhoto = photo
+                                                }
+                                            }
+                                    ) {
+                                        AsyncImage(
+                                            model = photo.uri,
+                                            contentDescription = photo.fileName,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+
+                                        // 다중 선택 체크 인디케이터
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(6.dp)
+                                        ) {
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector = Icons.Default.CheckCircle,
+                                                    contentDescription = "선택됨",
+                                                    tint = CleanMint,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                            } else if (uiState.isSelectionMode) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Circle,
+                                                    contentDescription = "선택 안 됨",
+                                                    tint = Color.White.copy(alpha = 0.7f),
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                // 남은 칸 빈 박스로 채우기
+                                repeat(3 - rowPhotos.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. 플로팅 듀얼 액션 바 (선택된 사진이 있을 때 하단 노출)
+            AnimatedVisibility(
+                visible = uiState.selectedPhotoIds.isNotEmpty(),
+                enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(16.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shadowElevation = 8.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // 1. 선택 삭제 버튼
+                        Button(
+                            onClick = { showDeleteConfirmDialog = true },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = VividCoral.copy(alpha = 0.15f),
+                                contentColor = VividCoral
+                            ),
+                            shape = ActionButtonShape,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "${uiState.selectedPhotoIds.size}장 삭제",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+
+                        // 2. 압축 버튼
+                        Button(
+                            onClick = { onEvent(FolderDetailUiEvent.OpenZipSheet) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = CleanMint,
+                                contentColor = Color.Black
+                            ),
+                            shape = ActionButtonShape,
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .height(48.dp)
+                        ) {
+                            Text(
+                                text = "📦 ${uiState.selectedPhotoIds.size}장 압축",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. 사진 삭제 확인 다이얼로그
+        if (showDeleteConfirmDialog) {
+            AlertDialog(
+                onDismissRequest = { showDeleteConfirmDialog = false },
+                title = {
+                    Text(
+                        text = "사진 삭제",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text("선택한 ${uiState.selectedPhotoIds.size}장의 사진을 안전 휴지통으로 이동하시겠습니까?")
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showDeleteConfirmDialog = false
+                            onEvent(FolderDetailUiEvent.DeleteSelectedPhotos)
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = VividCoral,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text("삭제")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteConfirmDialog = false }) {
+                        Text("취소")
+                    }
+                }
+            )
+        }
+
+        // 6. 인폴더 ZIP 압축 바텀시트
+        if (uiState.isZipSheetOpen && uiState.selectedPhotos.isNotEmpty()) {
+            val firstPhoto = uiState.selectedPhotos.firstOrNull()
+            val rawParent = firstPhoto?.filePath?.let { java.io.File(it).parent }
+            val targetFolderPath = when {
+                rawParent != null && rawParent != "/storage/emulated/0" && rawParent != "/sdcard" && rawParent.isNotBlank() -> rawParent
+                else -> "/storage/emulated/0/Pictures/${uiState.folderName.ifBlank { "Pictures" }}"
+            }
+            ZipArchiveBottomSheet(
+                selectedPhotos = uiState.selectedPhotos,
+                targetFolderName = uiState.folderName,
+                targetFolderPath = targetFolderPath,
+                onConfirmArchive = { preset, archiveName, deleteOriginal ->
+                    onEvent(FolderDetailUiEvent.ConfirmArchive(preset, archiveName, deleteOriginal))
+                },
+                onDismiss = { onEvent(FolderDetailUiEvent.DismissZipSheet) }
+            )
+        }
+
+        // 7. 기본 사진 뷰어 다이얼로그 (전체화면)
+        if (viewingPhoto != null) {
+            val photo = viewingPhoto!!
+            com.pocketshrink.app.feature.common.FullScreenPhotoViewerDialog(
+                title = photo.fileName,
+                subtitle = "${photo.formattedSize}  ·  ${photo.width}x${photo.height}",
+                imageUri = photo.uri,
+                onDismissRequest = { viewingPhoto = null }
+            )
+        }
+    }
+}

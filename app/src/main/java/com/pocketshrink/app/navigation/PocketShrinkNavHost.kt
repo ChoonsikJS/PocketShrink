@@ -1,0 +1,386 @@
+package com.pocketshrink.app.navigation
+
+import android.widget.Toast
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Screenshot
+import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Screenshot
+import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.pocketshrink.app.feature.archive.ZipViewerScreen
+import com.pocketshrink.app.feature.archive.ZipViewerUiSideEffect
+import com.pocketshrink.app.feature.archive.ZipViewerViewModel
+import com.pocketshrink.app.feature.folder.FolderDetailScreen
+import com.pocketshrink.app.feature.folder.FolderDetailUiSideEffect
+import com.pocketshrink.app.feature.folder.FolderDetailViewModel
+import com.pocketshrink.app.feature.folder.FolderOrganizerScreen
+import com.pocketshrink.app.feature.folder.FolderOrganizerUiSideEffect
+import com.pocketshrink.app.feature.folder.FolderOrganizerViewModel
+import com.pocketshrink.app.feature.swipe.SwipeCleanupScreen
+import com.pocketshrink.app.feature.swipe.SwipeUiSideEffect
+import com.pocketshrink.app.feature.swipe.SwipeViewModel
+
+sealed class Screen(
+    val route: String,
+    val title: String,
+    val selectedIcon: ImageVector? = null,
+    val unselectedIcon: ImageVector? = null
+) {
+    // 1. 정리함 (B안: 첫 번째 탭, 박스 아이콘)
+    data object FolderOrganizer : Screen(
+        route = "folder_organizer",
+        title = "정리함",
+        selectedIcon = Icons.Filled.Inventory2,
+        unselectedIcon = Icons.Outlined.Inventory2
+    )
+
+    // 2. 전체 정리 (B안: 가운데 탭, 메인 진입점)
+    data object SwipeAll : Screen(
+        route = "swipe_all",
+        title = "전체 정리",
+        selectedIcon = Icons.Filled.Style,
+        unselectedIcon = Icons.Outlined.Style
+    )
+
+    // 3. 스크린샷 정리 (B안: 세 번째 탭)
+    data object SwipeScreenshots : Screen(
+        route = "swipe_screenshots",
+        title = "스크린샷 정리",
+        selectedIcon = Icons.Filled.Screenshot,
+        unselectedIcon = Icons.Outlined.Screenshot
+    )
+
+    // 폴더 상세 열람 화면
+    data object FolderDetail : Screen(
+        route = "folder_detail/{bucketId}?folderName={folderName}",
+        title = "폴더 상세"
+    ) {
+        fun createRoute(bucketId: String, folderName: String) =
+            "folder_detail/$bucketId?folderName=$folderName"
+    }
+
+    // ZIP 아카이브 내부 뷰어 화면
+    data object ZipViewer : Screen(
+        route = "zip_viewer/{archiveId}",
+        title = "아카이브 뷰어"
+    ) {
+        fun createRoute(archiveId: String) = "zip_viewer/$archiveId"
+    }
+
+    // 특정 폴더 전용 스와이프 정리 화면
+    data object FolderSwipeCleanup : Screen(
+        route = "folder_swipe_cleanup/{bucketId}?folderName={folderName}",
+        title = "폴더 정리"
+    ) {
+        fun createRoute(bucketId: String, folderName: String) =
+            "folder_swipe_cleanup/$bucketId?folderName=$folderName"
+    }
+}
+
+// B안 확정 순서: [정리함] - [전체 정리] - [스크린샷]
+val bottomNavItems = listOf(
+    Screen.FolderOrganizer,
+    Screen.SwipeAll,
+    Screen.SwipeScreenshots
+)
+
+/**
+ * PocketShrink 메인 Navigation Host
+ */
+@Composable
+fun PocketShrinkNavHost(
+    modifier: Modifier = Modifier,
+    navController: NavHostController = rememberNavController(),
+    startDestination: String = Screen.SwipeAll.route
+) {
+    val context = LocalContext.current
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+
+    val shouldShowBottomBar = bottomNavItems.any { it.route == currentRoute }
+
+    Scaffold(
+        bottomBar = {
+            if (shouldShowBottomBar) {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
+                    bottomNavItems.forEach { screen ->
+                        val isSelected = currentRoute == screen.route
+                        NavigationBarItem(
+                            selected = isSelected,
+                            onClick = {
+                                if (currentRoute != screen.route) {
+                                    navController.navigate(screen.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                }
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = if (isSelected) screen.selectedIcon!! else screen.unselectedIcon!!,
+                                    contentDescription = screen.title
+                                )
+                            },
+                            label = { Text(screen.title) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                            )
+                        )
+                    }
+                }
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+        modifier = modifier
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = startDestination,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            enterTransition = {
+                fadeIn(animationSpec = tween(220))
+            },
+            exitTransition = {
+                fadeOut(animationSpec = tween(220))
+            }
+        ) {
+            // 1. 정리함 (폴더 및 아카이브 모음)
+            composable(Screen.FolderOrganizer.route) {
+                val viewModel: FolderOrganizerViewModel = hiltViewModel()
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(viewModel) {
+                    viewModel.sideEffect.collect { effect ->
+                        when (effect) {
+                            is FolderOrganizerUiSideEffect.NavigateToFolderDetail -> {
+                                navController.navigate(
+                                    Screen.FolderDetail.createRoute(effect.bucketId, effect.folderName)
+                                )
+                            }
+                            is FolderOrganizerUiSideEffect.NavigateToArchiveViewer -> {
+                                navController.navigate(Screen.ZipViewer.createRoute(effect.archiveId))
+                            }
+                            is FolderOrganizerUiSideEffect.NavigateToFolderSwipe -> {
+                                navController.navigate(
+                                    Screen.FolderSwipeCleanup.createRoute(effect.bucketId, effect.folderName)
+                                )
+                            }
+                            is FolderOrganizerUiSideEffect.ShowToast -> {
+                                Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                }
+
+                FolderOrganizerScreen(
+                    uiState = uiState,
+                    onEvent = viewModel::onEvent,
+                    onNavigateToSwipe = {
+                        navController.navigate(Screen.SwipeAll.route)
+                    }
+                )
+            }
+
+            // 2. 메인 사진 전체 정리 화면
+            composable(Screen.SwipeAll.route) {
+                val viewModel: SwipeViewModel = hiltViewModel()
+                LaunchedEffect(Unit) {
+                    viewModel.setScreenshotMode(false)
+                }
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(viewModel) {
+                    viewModel.sideEffect.collect { effect ->
+                        when (effect) {
+                            is SwipeUiSideEffect.NavigateBack -> {
+                                navController.popBackStack()
+                            }
+                            is SwipeUiSideEffect.ShowToast -> {
+                                Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
+                            }
+                            is SwipeUiSideEffect.LaunchSystemTrashRequest -> {}
+                        }
+                    }
+                }
+
+                SwipeCleanupScreen(
+                    uiState = uiState,
+                    onEvent = viewModel::onEvent
+                )
+            }
+
+            // 3. 스크린샷 전용 정리 화면
+            composable(Screen.SwipeScreenshots.route) {
+                val viewModel: SwipeViewModel = hiltViewModel()
+                LaunchedEffect(Unit) {
+                    viewModel.setScreenshotMode(true)
+                }
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(viewModel) {
+                    viewModel.sideEffect.collect { effect ->
+                        when (effect) {
+                            is SwipeUiSideEffect.NavigateBack -> {
+                                navController.popBackStack()
+                            }
+                            is SwipeUiSideEffect.ShowToast -> {
+                                Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
+                            }
+                            is SwipeUiSideEffect.LaunchSystemTrashRequest -> {}
+                        }
+                    }
+                }
+
+                SwipeCleanupScreen(
+                    uiState = uiState,
+                    onEvent = viewModel::onEvent
+                )
+            }
+
+            // 4. 폴더 상세 열람 화면
+            composable(
+                route = Screen.FolderDetail.route,
+                arguments = listOf(
+                    navArgument("bucketId") { type = NavType.StringType },
+                    navArgument("folderName") {
+                        type = NavType.StringType
+                        defaultValue = "폴더"
+                    }
+                )
+            ) {
+                val viewModel: FolderDetailViewModel = hiltViewModel()
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(viewModel) {
+                    viewModel.sideEffect.collect { effect ->
+                        when (effect) {
+                            is FolderDetailUiSideEffect.NavigateBack -> {
+                                navController.popBackStack()
+                            }
+                            is FolderDetailUiSideEffect.NavigateToArchive -> {
+                                navController.navigate(Screen.ZipViewer.createRoute(effect.archiveId))
+                            }
+                            is FolderDetailUiSideEffect.ShowToast -> {
+                                Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                }
+
+                FolderDetailScreen(
+                    uiState = uiState,
+                    onEvent = viewModel::onEvent
+                )
+            }
+
+            // 5. ZIP 아카이브 내부 뷰어 화면
+            composable(
+                route = Screen.ZipViewer.route,
+                arguments = listOf(navArgument("archiveId") { type = NavType.StringType })
+            ) {
+                val viewModel: ZipViewerViewModel = hiltViewModel()
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(viewModel) {
+                    viewModel.sideEffect.collect { effect ->
+                        when (effect) {
+                            is ZipViewerUiSideEffect.NavigateBack -> {
+                                navController.popBackStack()
+                            }
+                            is ZipViewerUiSideEffect.ShowToast -> {
+                                Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
+                            }
+                            is ZipViewerUiSideEffect.ShareFile -> {
+                                Toast.makeText(context, "공유: ${effect.path}", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                }
+
+                ZipViewerScreen(
+                    uiState = uiState,
+                    onEvent = viewModel::onEvent,
+                    onLoadThumbnail = viewModel::loadEntryThumbnail
+                )
+            }
+
+            // 6. 특정 폴더 전용 스와이프 정리 화면
+            composable(
+                route = Screen.FolderSwipeCleanup.route,
+                arguments = listOf(
+                    navArgument("bucketId") { type = NavType.StringType },
+                    navArgument("folderName") {
+                        type = NavType.StringType
+                        defaultValue = "폴더"
+                    }
+                )
+            ) { backStackEntry ->
+                val bucketId = backStackEntry.arguments?.getString("bucketId") ?: ""
+                val folderName = backStackEntry.arguments?.getString("folderName") ?: "폴더"
+                val viewModel: SwipeViewModel = hiltViewModel()
+                LaunchedEffect(bucketId) {
+                    viewModel.setFolderCleanupMode(bucketId, folderName)
+                }
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(viewModel) {
+                    viewModel.sideEffect.collect { effect ->
+                        when (effect) {
+                            is SwipeUiSideEffect.NavigateBack -> {
+                                navController.popBackStack()
+                            }
+                            is SwipeUiSideEffect.ShowToast -> {
+                                Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
+                            }
+                            is SwipeUiSideEffect.LaunchSystemTrashRequest -> {}
+                        }
+                    }
+                }
+
+                SwipeCleanupScreen(
+                    uiState = uiState,
+                    onEvent = viewModel::onEvent
+                )
+            }
+        }
+    }
+}

@@ -1,0 +1,91 @@
+package com.pocketshrink.app.domain.repository
+
+import android.net.Uri
+import androidx.paging.PagingData
+import com.pocketshrink.app.core.common.result.AppResult
+import com.pocketshrink.app.domain.model.Folder
+import com.pocketshrink.app.domain.model.FolderCategoryTag
+import com.pocketshrink.app.domain.model.Photo
+import kotlinx.coroutines.flow.Flow
+
+interface PhotoRepository {
+    /**
+     * 특정 폴더(또는 전체)의 사진 페이징 데이터 스트림
+     */
+    fun getPhotosPaging(bucketId: String? = null): Flow<PagingData<Photo>>
+
+    /**
+     * 스크린샷 모음 스트림
+     */
+    fun getScreenshots(): Flow<List<Photo>>
+
+    /**
+     * 특정 폴더의 사진 목록 스트림
+     */
+    fun getPhotosByBucket(bucketId: String): Flow<List<Photo>>
+
+    /**
+     * 사진을 새 폴더/버킷으로 이동(지정)
+     */
+    suspend fun movePhotoToBucket(photoId: Long, newBucketId: String, newBucketName: String): AppResult<Unit>
+
+    /**
+     * 최근 활성 사진 목록 조회
+     */
+    suspend fun getRecentActivePhotos(limit: Int = 100): List<Photo>
+
+    /**
+     * 전체 폴더 목록 스트림
+     */
+    fun getAllFolders(): Flow<List<Folder>>
+
+    /**
+     * 기기 미디어스토어 전체 스캔 및 Room 동기화
+     */
+    suspend fun syncMediaStore(): AppResult<Int>
+
+    /**
+     * 폴더의 카테고리 태그 갱신
+     */
+    suspend fun updateFolderCategory(bucketId: String, tag: FolderCategoryTag?): AppResult<Unit>
+
+    /**
+     * 삭제 대상 사진들의 휴지통 상태 갱신
+     */
+    suspend fun setTrashPending(photoIds: List<Long>, isPending: Boolean): AppResult<Unit>
+
+    /**
+     * 사진 영구 삭제 완료 처리
+     */
+    suspend fun confirmDeletion(photoIds: List<Long>): AppResult<Unit>
+
+    /**
+     * 특정 폴더의 최근 활성 사진 목록 조회 (스와이프 정리용)
+     */
+    suspend fun getRecentActivePhotosByBucket(bucketId: String, limit: Int = 100): List<Photo>
+
+    /**
+     * 보관(Keep) 상태 갱신
+     */
+    suspend fun updatePhotoKeptStatus(photoIds: List<Long>, isKept: Boolean): AppResult<Unit>
+
+    /**
+     * 폴더 및 내부 사진 영구 삭제
+     */
+    suspend fun deleteFolder(bucketId: String): AppResult<Unit>
+
+    /**
+     * 폴더를 다른 폴더의 하위 폴더로 이동 (폴더 째로 이동)
+     */
+    suspend fun moveFolderAsSubfolder(sourceBucketId: String, targetBucketId: String): AppResult<Unit>
+
+    /**
+     * 폴더 내 사진을 대상 폴더로 전부 이동 후 기존 폴더 삭제
+     */
+    suspend fun mergeFolderPhotos(sourceBucketId: String, targetBucketId: String): AppResult<Unit>
+
+    /**
+     * 새 폴더 물리 디렉토리 생성 및 DB 등록
+     */
+    suspend fun createFolder(name: String, tag: FolderCategoryTag? = null): AppResult<Folder>
+}

@@ -1,0 +1,273 @@
+package com.pocketshrink.app.feature.swipe
+
+import android.net.Uri
+import androidx.lifecycle.viewModelScope
+import com.pocketshrink.app.core.common.base.BaseViewModel
+import com.pocketshrink.app.core.common.result.AppResult
+import com.pocketshrink.app.domain.model.Photo
+import com.pocketshrink.app.domain.repository.PhotoRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class SwipeViewModel @Inject constructor(
+    private val photoRepository: PhotoRepository
+) : BaseViewModel<SwipeUiState, SwipeUiEvent, SwipeUiSideEffect>(
+    initialState = SwipeUiState(isLoading = true)
+) {
+
+    private var isInitialized = false
+    private var currentBucketId: String? = null
+    private var currentBucketName: String? = null
+
+    fun setScreenshotMode(isScreenshot: Boolean) {
+        if (isInitialized && uiState.value.isScreenshotMode == isScreenshot && currentBucketId == null && (uiState.value.photos.isNotEmpty() || uiState.value.processedCount > 0)) {
+            return
+        }
+        isInitialized = true
+        currentBucketId = null
+        currentBucketName = null
+        setState { copy(isScreenshotMode = isScreenshot) }
+        loadPhotos()
+    }
+
+    fun setFolderCleanupMode(bucketId: String, bucketName: String) {
+        if (isInitialized && currentBucketId == bucketId && (uiState.value.photos.isNotEmpty() || uiState.value.processedCount > 0)) {
+            return
+        }
+        isInitialized = true
+        currentBucketId = bucketId
+        currentBucketName = bucketName
+        setState { copy(isScreenshotMode = false) }
+        loadPhotos()
+    }
+
+    private fun loadPhotos() {
+        viewModelScope.launch {
+            setState { copy(isLoading = true) }
+            runCatching { photoRepository.syncMediaStore() }
+
+            val allFolders = photoRepository.getAllFolders().firstOrNull() ?: emptyList()
+            val pendingTrashedIds = uiState.value.trashedPhotos.map { it.id }.toSet()
+            val pendingKeptIds = uiState.value.keptPhotos.map { it.id }.toSet()
+
+            val (rawPhotos, sessionTitle) = when {
+                currentBucketId != null -> {
+                    val bucketPhotos = runCatching {
+                        photoRepository.getRecentActivePhotosByBucket(currentBucketId!!, 150)
+                    }.getOrDefault(emptyList())
+                    bucketPhotos to "${currentBucketName ?: "폴더"} 정리"
+                }
+                uiState.value.isScreenshotMode -> {
+                    val screenshots = photoRepository.getScreenshots().firstOrNull() ?: emptyList()
+                    screenshots to "스크린샷 정리"
+                }
+                else -> {
+                    val recent = runCatching { photoRepository.getRecentActivePhotos(150) }.getOrDefault(emptyList())
+                    recent to "전체 사진 정리"
+                }
+            }
+
+            val filteredPhotos = rawPhotos.filter { it.id !in pendingTrashedIds && it.id !in pendingKeptIds }
+            val currentProcessed = uiState.value.processedCount
+            val computedTotal = (currentProcessed + filteredPhotos.size).coerceAtLeast(filteredPhotos.size)
+
+            setState {
+                copy(
+                    sessionTitle = sessionTitle,
+                    photos = filteredPhotos,
+                    folders = allFolders,
+                    totalCount = computedTotal,
+                    processedCount = currentProcessed,
+                    isLoading = false
+                )
+            }
+        }
+    }
+
+    override fun onEvent(event: SwipeUiEvent) {
+        when (event) {
+            is SwipeUiEvent.SwipeLeft -> {
+                // Delete: 중복 클릭 방지 가드 (이미 처리된 사진 무시)
+                if (uiState.value.photos.none { it.id == event.photo.id }) return
+
+                val currentPhotos = uiState.value.photos.filter { it.id != event.photo.id }
+                val newTrashed = uiState.value.trashedPhotos.filter { it.id != event.photo.id } + event.photo
+                val newCount = (uiState.value.processedCount + 1).coerceAtMost(uiState.value.totalCount)
+
+                viewModelScope.launch {
+                    photoRepository.setTrashPending(listOf(event.photo.id), true)
+                }
+
+                setState {
+                    copy(
+                        photos = currentPhotos,
+                        trashedPhotos = newTrashed,
+                        processedCount = newCount,
+                        lastUndoRecord = UndoRecord(
+                            photo = event.photo,
+                            actionType = UndoActionType.DELETE,
+                            message = "사진 1장 삭제됨 (${event.photo.formattedSize})",
+                            timestamp = System.currentTimeMillis()
+                        )
+                    )
+                }
+            }
+
+            is SwipeUiEvent.SwipeRight -> {
+                // Keep: 중복 클릭 방지 가드 (이미 처리된 사진 무시)
+                if (uiState.value.photos.none { it.id == event.photo.id }) return
+
+                val currentPhotos = uiState.value.photos.filter { it.id != event.photo.id }
+                val newKept = uiState.value.keptPhotos.filter { it.id != event.photo.id } + event.photo
+                val newCount = (uiState.value.processedCount + 1).coerceAtMost(uiState.value.totalCount)
+
+                viewModelScope.launch {
+                    photoRepository.updatePhotoKeptStatus(listOf(event.photo.id), true)
+                }
+
+                setState {
+                    copy(
+                        photos = currentPhotos,
+                        keptPhotos = newKept,
+                        processedCount = newCount,
+                        lastUndoRecord = UndoRecord(
+                            photo = event.photo,
+                            actionType = UndoActionType.KEEP,
+                            message = "사진 1장 보관됨",
+                            timestamp = System.currentTimeMillis()
+                        )
+                    )
+                }
+            }
+
+            is SwipeUiEvent.SwipeUp -> {
+                // Open Folder Assign Sheet
+                setState {
+                    copy(
+                        isFolderAssignSheetOpen = true,
+                        activePhotoForFolder = event.photo
+                    )
+                }
+            }
+
+            is SwipeUiEvent.UndoLastAction -> {
+                val lastRecord = uiState.value.lastUndoRecord ?: return
+                val restoredPhoto = lastRecord.photo
+
+                if (lastRecord.actionType == UndoActionType.DELETE) {
+                    viewModelScope.launch {
+                        photoRepository.setTrashPending(listOf(restoredPhoto.id), false)
+                    }
+                } else if (lastRecord.actionType == UndoActionType.KEEP) {
+                    viewModelScope.launch {
+                        photoRepository.updatePhotoKeptStatus(listOf(restoredPhoto.id), false)
+                    }
+                }
+
+                val updatedPhotos = listOf(restoredPhoto) + uiState.value.photos.filter { it.id != restoredPhoto.id }
+                val updatedTrashed = uiState.value.trashedPhotos.filter { it.id != restoredPhoto.id }
+                val updatedKept = uiState.value.keptPhotos.filter { it.id != restoredPhoto.id }
+
+                setState {
+                    copy(
+                        photos = updatedPhotos,
+                        trashedPhotos = updatedTrashed,
+                        keptPhotos = updatedKept,
+                        processedCount = (processedCount - 1).coerceAtLeast(0),
+                        lastUndoRecord = null
+                    )
+                }
+            }
+
+            is SwipeUiEvent.ClearUndo -> {
+                setState { copy(lastUndoRecord = null) }
+            }
+
+            is SwipeUiEvent.OpenReviewTrashSheet -> {
+                setState { copy(isReviewTrashSheetOpen = true) }
+            }
+
+            is SwipeUiEvent.DismissReviewTrashSheet -> {
+                setState { copy(isReviewTrashSheetOpen = false) }
+            }
+
+            is SwipeUiEvent.ConfirmBatchDelete -> {
+                setState { copy(isReviewTrashSheetOpen = false) }
+                viewModelScope.launch {
+                    photoRepository.confirmDeletion(event.selectedPhotoIds)
+                    emitSideEffect(SwipeUiSideEffect.ShowToast("${event.selectedPhotoIds.size}장의 사진이 완전히 삭제되었습니다."))
+                    setState {
+                        copy(trashedPhotos = trashedPhotos.filterNot { it.id in event.selectedPhotoIds })
+                    }
+                }
+            }
+
+            is SwipeUiEvent.OpenFolderAssignSheet -> {
+                setState { copy(isFolderAssignSheetOpen = true) }
+            }
+
+            is SwipeUiEvent.DismissFolderAssignSheet -> {
+                setState { copy(isFolderAssignSheetOpen = false, activePhotoForFolder = null) }
+            }
+
+            is SwipeUiEvent.AssignToFolder -> {
+                val currentPhotos = uiState.value.photos.filter { it.id != event.photo.id }
+                val targetFolderName = uiState.value.folders.find { it.bucketId == event.targetBucketId }?.bucketName ?: "지정 폴더"
+                viewModelScope.launch {
+                    photoRepository.movePhotoToBucket(event.photo.id, event.targetBucketId, targetFolderName)
+                }
+                val newCount = (uiState.value.processedCount + 1).coerceAtMost(uiState.value.totalCount)
+                setState {
+                    copy(
+                        photos = currentPhotos,
+                        isFolderAssignSheetOpen = false,
+                        activePhotoForFolder = null,
+                        processedCount = newCount,
+                        lastUndoRecord = UndoRecord(
+                            photo = event.photo,
+                            actionType = UndoActionType.MOVE_FOLDER,
+                            message = "'$targetFolderName' 폴더로 이동됨",
+                            timestamp = System.currentTimeMillis()
+                        )
+                    )
+                }
+            }
+
+            is SwipeUiEvent.CreateNewFolderAndAssign -> {
+                val currentPhotos = uiState.value.photos.filter { it.id != event.photo.id }
+                val newBucketId = "custom_" + Math.abs(event.folderName.hashCode())
+                viewModelScope.launch {
+                    photoRepository.movePhotoToBucket(event.photo.id, newBucketId, event.folderName)
+                    emitSideEffect(SwipeUiSideEffect.ShowToast("'${event.folderName}' 폴더 생성 및 사진 이동 완료"))
+                }
+                val newCount = (uiState.value.processedCount + 1).coerceAtMost(uiState.value.totalCount)
+                setState {
+                    copy(
+                        photos = currentPhotos,
+                        isFolderAssignSheetOpen = false,
+                        activePhotoForFolder = null,
+                        processedCount = newCount,
+                        lastUndoRecord = UndoRecord(
+                            photo = event.photo,
+                            actionType = UndoActionType.MOVE_FOLDER,
+                            message = "'${event.folderName}' 폴더로 이동됨",
+                            timestamp = System.currentTimeMillis()
+                        )
+                    )
+                }
+            }
+
+            is SwipeUiEvent.RefreshPhotos -> {
+                loadPhotos()
+                emitSideEffect(SwipeUiSideEffect.ShowToast("사진 목록을 새로고침했습니다."))
+            }
+
+            is SwipeUiEvent.NavigateBack -> {
+                emitSideEffect(SwipeUiSideEffect.NavigateBack)
+            }
+        }
+    }
+}

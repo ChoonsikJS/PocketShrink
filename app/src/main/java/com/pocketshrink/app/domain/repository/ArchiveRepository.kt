@@ -1,0 +1,77 @@
+package com.pocketshrink.app.domain.repository
+
+import android.net.Uri
+import com.pocketshrink.app.core.common.result.AppResult
+import com.pocketshrink.app.domain.model.Archive
+import com.pocketshrink.app.domain.model.ArchiveItem
+import com.pocketshrink.app.domain.model.Photo
+import kotlinx.coroutines.flow.Flow
+import java.io.InputStream
+
+interface ArchiveRepository {
+    /**
+     * 전체 아카이브 목록 스트림
+     */
+    fun getAllArchives(): Flow<List<Archive>>
+
+    /**
+     * 특정 폴더에 속한 아카이브 목록 스트림
+     */
+    fun getArchivesByFolder(bucketId: String): Flow<List<Archive>>
+
+    /**
+     * 아카이브 내부 파일 엔트리 목록 스트림
+     */
+    fun getArchiveItems(archiveId: String): Flow<List<ArchiveItem>>
+
+    /**
+     * 누적 절감 용량 바이트 스트림
+     */
+    fun getTotalSavedBytes(): Flow<Long>
+
+    /**
+     * 특정 아카이브 단건 조회
+     */
+    suspend fun getArchiveById(archiveId: String): Archive?
+
+    /**
+     * 사진들을 원본 폴더 내 ZIP 아카이브로 압축 실행
+     */
+    suspend fun compressFolderPhotos(
+        bucketId: String,
+        targetPhotos: List<Photo>,
+        compressionLevel: Int,
+        isSmartCompression: Boolean = false,
+        customArchiveName: String? = null,
+        onProgress: (percentage: Float, currentFile: String) -> Unit
+    ): AppResult<Archive>
+
+    /**
+     * 아카이브 내부 사진 썸네일 비트맵 스트리밍 디코딩
+     */
+    suspend fun getEntryThumbnailBitmap(
+        archivePath: String,
+        entryName: String,
+        reqWidth: Int = 400,
+        reqHeight: Int = 400
+    ): AppResult<android.graphics.Bitmap>
+
+    /**
+     * 아카이브 내부 특정 사진들을 갤러리로 복원
+     */
+    suspend fun restoreArchivePhotos(
+        archiveId: String,
+        entryNames: List<String>,
+        targetBucketName: String
+    ): AppResult<List<Uri>>
+
+    /**
+     * 아카이브 내부 특정 엔트리의 InputStream 읽기 (썸네일 로딩용)
+     */
+    suspend fun getEntryInputStream(archivePath: String, entryName: String): AppResult<InputStream>
+
+    /**
+     * 아카이브 삭제
+     */
+    suspend fun deleteArchive(archiveId: String): AppResult<Unit>
+}

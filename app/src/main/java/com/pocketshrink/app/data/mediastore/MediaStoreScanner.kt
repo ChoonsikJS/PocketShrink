@@ -1,0 +1,189 @@
+package com.pocketshrink.app.data.mediastore
+
+import android.content.ContentResolver
+import android.content.ContentUris
+import android.content.Context
+import android.database.Cursor
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import androidx.activity.result.IntentSenderRequest
+import com.pocketshrink.app.core.common.result.AppException
+import com.pocketshrink.app.core.common.result.AppResult
+import com.pocketshrink.app.domain.model.Folder
+import com.pocketshrink.app.domain.model.Photo
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class MediaStoreScanner @Inject constructor(
+    @ApplicationContext private val context: Context
+) {
+    private val contentResolver: ContentResolver get() = context.contentResolver
+
+    companion object {
+        private val PROJECTION = arrayOf(
+            MediaStore.Images.Media._ID,
+            MediaStore.Images.Media.DISPLAY_NAME,
+            MediaStore.Images.Media.BUCKET_ID,
+            MediaStore.Images.Media.BUCKET_DISPLAY_NAME,
+            MediaStore.Images.Media.DATE_TAKEN,
+            MediaStore.Images.Media.DATE_ADDED,
+            MediaStore.Images.Media.SIZE,
+            MediaStore.Images.Media.WIDTH,
+            MediaStore.Images.Media.HEIGHT,
+            MediaStore.Images.Media.MIME_TYPE,
+            @Suppress("DEPRECATION")
+            MediaStore.Images.Media.DATA
+        )
+    }
+
+    /**
+     * 기기 내 모든 활성 사진 목록을 비동기 스캔합니다.
+     */
+    suspend fun scanAllPhotos(): AppResult<List<Photo>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val photoList = mutableListOf<Photo>()
+            val collectionUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+            } else {
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            }
+
+            val cursor: Cursor? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val queryArgs = Bundle().apply {
+                    putStringArray(
+                        ContentResolver.QUERY_ARG_SORT_COLUMNS,
+                        arrayOf(MediaStore.Images.Media.DATE_TAKEN, MediaStore.Images.Media._ID)
+                    )
+                    putInt(
+                        ContentResolver.QUERY_ARG_SORT_DIRECTION,
+                        ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
+                    )
+                }
+                contentResolver.query(collectionUri, PROJECTION, queryArgs, null)
+            } else {
+                val sortOrder = "${MediaStore.Images.Media.DATE_TAKEN} DESC, ${MediaStore.Images.Media._ID} DESC"
+                contentResolver.query(collectionUri, PROJECTION, null, null, sortOrder)
+            }
+
+            cursor?.use {
+                val idCol = it.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                val nameCol = it.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
+                val bIdCol = it.getColumnIndexOrThrow(MediaStore.Images.Media.BUCKET_ID)
+                val bNameCol = it.getColumnIndexOrThrow(MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
+                val dateCol = it.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_TAKEN)
+                val dateAddedCol = it.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
+                val sizeCol = it.getColumnIndexOrThrow(MediaStore.Images.Media.SIZE)
+                val widthCol = it.getColumnIndexOrThrow(MediaStore.Images.Media.WIDTH)
+                val heightCol = it.getColumnIndexOrThrow(MediaStore.Images.Media.HEIGHT)
+                val mimeCol = it.getColumnIndexOrThrow(MediaStore.Images.Media.MIME_TYPE)
+                @Suppress("DEPRECATION")
+                val dataCol = it.getColumnIndex(MediaStore.Images.Media.DATA)
+
+                while (it.moveToNext()) {
+                    val id = it.getLong(idCol)
+                    val uri = ContentUris.withAppendedId(collectionUri, id)
+                    val name = it.getString(nameCol) ?: "IMG_$id"
+                    val bucketId = it.getString(bIdCol) ?: "unknown_bucket"
+                    val bucketName = it.getString(bNameCol) ?: "Default"
+                    
+                    var dateTaken = it.getLong(dateCol)
+                    val dateAdded = it.getLong(dateAddedCol)
+                    if (dateTaken <= 0L) {
+                        dateTaken = dateAdded * 1000L
+                    }
+
+                    val size = it.getLong(sizeCol)
+                    val width = it.getInt(widthCol)
+                    val height = it.getInt(heightCol)
+                    val mime = it.getString(mimeCol) ?: "image/jpeg"
+                    val filePath = if (dataCol >= 0) it.getString(dataCol) ?: "" else ""
+
+                    val isScreenshot = name.contains("screenshot", ignoreCase = true) ||
+                            name.contains("스크린샷", ignoreCase = true) ||
+                            bucketName.contains("screenshot", ignoreCase = true) ||
+                            bucketName.contains("스크린샷", ignoreCase = true)
+
+                    photoList.add(
+                        Photo(
+                            id = id,
+                            uri = uri,
+                            filePath = filePath,
+                            fileName = name,
+                            bucketId = bucketId,
+                            bucketName = bucketName,
+                            sizeBytes = size,
+                            width = width,
+                            height = height,
+                            mimeType = mime,
+                            dateTakenEpochMs = dateTaken,
+                            isScreenshot = isScreenshot
+                        )
+                    )
+                }
+            }
+            photoList
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(AppException.GeneralException(it)) }
+        )
+    }
+
+    /**
+     * 폴더(Bucket) 단위 목록 요약 스캔
+     */
+    suspend fun scanFolders(): AppResult<List<Folder>> = withContext(Dispatchers.IO) {
+        val photosResult = scanAllPhotos()
+        if (photosResult is AppResult.Error) return@withContext photosResult
+
+        val photos = (photosResult as AppResult.Success).data
+        val folderMap = photos.groupBy { it.bucketId }
+
+        val folders = folderMap.map { (bucketId, bucketPhotos) ->
+            val first = bucketPhotos.first()
+            Folder(
+                bucketId = bucketId,
+                bucketName = first.bucketName,
+                relativePath = first.filePath.substringBeforeLast('/', ""),
+                photoCount = bucketPhotos.size,
+                totalSizeBytes = bucketPhotos.sumOf { it.sizeBytes },
+                coverPhotoUri = first.uri.toString()
+            )
+        }.sortedByDescending { it.photoCount }
+
+        AppResult.Success(folders)
+    }
+
+    /**
+     * Android 11+ (API 30+) Scoped Storage 시스템 휴지통 요청 IntentSenderRequest 생성
+     */
+    fun createTrashRequest(uris: List<Uri>, isTrash: Boolean = true): IntentSenderRequest? {
+        if (uris.isEmpty()) return null
+
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val pendingIntent = MediaStore.createTrashRequest(contentResolver, uris, isTrash)
+            IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Android 11+ (API 30+) Scoped Storage 영구 삭제 요청 IntentSenderRequest 생성
+     */
+    fun createDeleteRequest(uris: List<Uri>): IntentSenderRequest? {
+        if (uris.isEmpty()) return null
+
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val pendingIntent = MediaStore.createDeleteRequest(contentResolver, uris)
+            IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+        } else {
+            null
+        }
+    }
+}

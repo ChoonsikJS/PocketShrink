@@ -1,0 +1,52 @@
+<h2>폴더 상세 열람 화면 (Folder Detail Screen) 구조</h2>
+<p class="subtitle">'정리함'에서 폴더를 탭했을 때 진입하는 상세 열람 화면 구성안입니다.</p>
+
+<div class="options">
+  <div class="option" data-choice="a" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>추천: 상단 ZIP 아카이브 바 + 하단 사진 그리드</h3>
+      <p>해당 폴더에 보관된 ZIP 압축 파일(B안 스타일)이 상단에 배치되고, 아래로 일반 사진 그리드가 펼쳐지며 다중 선택 및 [인폴더 압축] 액션을 바로 취할 수 있습니다.</p>
+      
+      <!-- Mockup Folder Detail -->
+      <div style="margin-top: 14px; padding: 14px; background: #1E222A; border: 1px solid #3E4451; border-radius: 14px;">
+        <!-- Top bar -->
+        <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #2D333B; padding-bottom: 10px;">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="color: #64B5F6; font-size: 16px;">←</span>
+            <span style="font-weight: 700; color: #FFF; font-size: 15px;">제주도 여행 (2026)</span>
+            <span style="color: #8B949E; font-size: 12px;">42장</span>
+          </div>
+          <button style="background: #238636; color: #FFF; border: none; padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: bold; cursor: pointer;">
+            📦 선택 압축
+          </button>
+        </div>
+
+        <!-- ZIP section if exists -->
+        <div style="margin-top: 12px;">
+          <div style="font-size: 11px; color: #8B949E; margin-bottom: 6px; font-weight: bold;">폴더 내 압축 아카이브</div>
+          <div style="padding: 10px 12px; background: #262B34; border-radius: 10px; border: 1px solid #3E4451;">
+            <div style="display: flex; justify-content: space-between; font-size: 13px;">
+              <span>📦 제주_풍경_모음.zip</span>
+              <span style="color: #00E676; font-size: 11px; font-weight: bold;">62% 절감</span>
+            </div>
+            <div style="margin-top: 6px; background: #30363D; height: 4px; border-radius: 2px;">
+              <div style="background: linear-gradient(90deg, #9370DB, #00E676); width: 62%; height: 100%;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Photos grid preview -->
+        <div style="margin-top: 14px;">
+          <div style="font-size: 11px; color: #8B949E; margin-bottom: 6px; font-weight: bold;">사진 목록 (42장)</div>
+          <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;">
+            <div style="aspect-ratio: 1; background: #333944; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #888;">사진 1</div>
+            <div style="aspect-ratio: 1; background: #333944; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #888;">사진 2</div>
+            <div style="aspect-ratio: 1; background: #333944; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #888;">사진 3</div>
+            <div style="aspect-ratio: 1; background: #333944; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #888;">사진 4</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

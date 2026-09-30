@@ -1,0 +1,182 @@
+package com.pocketshrink.app.feature.folder
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import com.pocketshrink.app.core.common.base.BaseViewModel
+import com.pocketshrink.app.core.common.base.UiEvent
+import com.pocketshrink.app.core.common.base.UiSideEffect
+import com.pocketshrink.app.core.common.base.UiState
+import com.pocketshrink.app.domain.model.Archive
+import com.pocketshrink.app.domain.model.Photo
+import com.pocketshrink.app.domain.repository.ArchiveRepository
+import com.pocketshrink.app.domain.repository.PhotoRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class FolderDetailUiState(
+    val bucketId: String = "",
+    val folderName: String = "",
+    val photos: List<Photo> = emptyList(),
+    val archives: List<Archive> = emptyList(),
+    val selectedPhotoIds: Set<Long> = emptySet(),
+    val isSelectionModeActive: Boolean = false,
+    val isZipSheetOpen: Boolean = false,
+    val isLoading: Boolean = false
+) : UiState {
+    val isSelectionMode: Boolean get() = isSelectionModeActive || selectedPhotoIds.isNotEmpty()
+    val selectedPhotos: List<Photo> get() = photos.filter { it.id in selectedPhotoIds }
+}
+
+sealed interface FolderDetailUiEvent : UiEvent {
+    data class TogglePhotoSelection(val photoId: Long) : FolderDetailUiEvent
+    data object ToggleSelectionMode : FolderDetailUiEvent
+    data object SelectAllPhotos : FolderDetailUiEvent
+    data object ClearSelection : FolderDetailUiEvent
+    data object DeleteSelectedPhotos : FolderDetailUiEvent
+    data object OpenZipSheet : FolderDetailUiEvent
+    data object DismissZipSheet : FolderDetailUiEvent
+    data class ClickArchive(val archiveId: String) : FolderDetailUiEvent
+    data class ConfirmArchive(
+        val preset: com.pocketshrink.app.feature.archive.CompressionPreset,
+        val archiveName: String,
+        val deleteOriginal: Boolean
+    ) : FolderDetailUiEvent
+    data object NavigateBack : FolderDetailUiEvent
+}
+
+sealed interface FolderDetailUiSideEffect : UiSideEffect {
+    data object NavigateBack : FolderDetailUiSideEffect
+    data class NavigateToArchive(val archiveId: String) : FolderDetailUiSideEffect
+    data class ShowToast(val message: String) : FolderDetailUiSideEffect
+}
+
+@HiltViewModel
+class FolderDetailViewModel @Inject constructor(
+    private val savedStateHandle: SavedStateHandle,
+    private val photoRepository: PhotoRepository,
+    private val archiveRepository: ArchiveRepository
+) : BaseViewModel<FolderDetailUiState, FolderDetailUiEvent, FolderDetailUiSideEffect>(
+    initialState = FolderDetailUiState(
+        bucketId = savedStateHandle.get<String>("bucketId") ?: "",
+        folderName = savedStateHandle.get<String>("folderName") ?: "폴더",
+        isLoading = true
+    )
+) {
+
+    init {
+        loadFolderData()
+    }
+
+    private fun loadFolderData() {
+        val bucketId = uiState.value.bucketId
+        if (bucketId.isBlank()) return
+
+        viewModelScope.launch {
+            combine(
+                photoRepository.getPhotosByBucket(bucketId),
+                archiveRepository.getArchivesByFolder(bucketId)
+            ) { photos, archives ->
+                Pair(photos, archives)
+            }.collect { (photos, archives) ->
+                setState {
+                    copy(
+                        photos = photos,
+                        archives = archives,
+                        isLoading = false
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onEvent(event: FolderDetailUiEvent) {
+        when (event) {
+            is FolderDetailUiEvent.TogglePhotoSelection -> {
+                val current = uiState.value.selectedPhotoIds
+                val updated = if (event.photoId in current) current - event.photoId else current + event.photoId
+                setState { copy(selectedPhotoIds = updated, isSelectionModeActive = updated.isNotEmpty()) }
+            }
+
+            is FolderDetailUiEvent.ToggleSelectionMode -> {
+                val newActive = !uiState.value.isSelectionModeActive
+                setState {
+                    copy(
+                        isSelectionModeActive = newActive,
+                        selectedPhotoIds = if (!newActive) emptySet() else selectedPhotoIds
+                    )
+                }
+            }
+
+            is FolderDetailUiEvent.SelectAllPhotos -> {
+                val allIds = uiState.value.photos.map { it.id }.toSet()
+                setState { copy(selectedPhotoIds = allIds, isSelectionModeActive = true) }
+            }
+
+            is FolderDetailUiEvent.ClearSelection -> {
+                setState { copy(selectedPhotoIds = emptySet(), isSelectionModeActive = false) }
+            }
+
+            is FolderDetailUiEvent.DeleteSelectedPhotos -> {
+                val selectedIds = uiState.value.selectedPhotoIds.toList()
+                if (selectedIds.isEmpty()) return
+                viewModelScope.launch {
+                    photoRepository.confirmDeletion(selectedIds)
+                    emitSideEffect(FolderDetailUiSideEffect.ShowToast("${selectedIds.size}장의 사진이 삭제되었습니다."))
+                    setState { copy(selectedPhotoIds = emptySet(), isSelectionModeActive = false) }
+                }
+            }
+
+            is FolderDetailUiEvent.OpenZipSheet -> {
+                if (uiState.value.selectedPhotoIds.isNotEmpty()) {
+                    setState { copy(isZipSheetOpen = true) }
+                } else {
+                    emitSideEffect(FolderDetailUiSideEffect.ShowToast("압축할 사진을 먼저 선택해 주세요."))
+                }
+            }
+
+            is FolderDetailUiEvent.DismissZipSheet -> {
+                setState { copy(isZipSheetOpen = false) }
+            }
+
+            is FolderDetailUiEvent.ClickArchive -> {
+                emitSideEffect(FolderDetailUiSideEffect.NavigateToArchive(event.archiveId))
+            }
+
+            is FolderDetailUiEvent.ConfirmArchive -> {
+                setState { copy(isZipSheetOpen = false, isLoading = true) }
+                viewModelScope.launch {
+                    val isSmart = event.preset == com.pocketshrink.app.feature.archive.CompressionPreset.SMART_LIGHTWEIGHT
+                    val level = if (isSmart) 9 else 5
+                    val selected = uiState.value.selectedPhotos
+                    val result = archiveRepository.compressFolderPhotos(
+                        bucketId = uiState.value.bucketId,
+                        targetPhotos = selected,
+                        compressionLevel = level,
+                        isSmartCompression = isSmart,
+                        customArchiveName = event.archiveName
+                    ) { _, _ -> }
+                    when (result) {
+                        is com.pocketshrink.app.core.common.result.AppResult.Success -> {
+                            if (event.deleteOriginal) {
+                                photoRepository.confirmDeletion(selected.map { it.id })
+                            }
+                            emitSideEffect(FolderDetailUiSideEffect.ShowToast("ZIP 아카이브 생성 완료"))
+                            setState { copy(selectedPhotoIds = emptySet(), isSelectionModeActive = false, isLoading = false) }
+                        }
+                        is com.pocketshrink.app.core.common.result.AppResult.Error -> {
+                            emitSideEffect(FolderDetailUiSideEffect.ShowToast("압축 실패: ${result.exception.message}"))
+                            setState { copy(isLoading = false) }
+                        }
+                        else -> {}
+                    }
+                }
+            }
+
+            is FolderDetailUiEvent.NavigateBack -> {
+                emitSideEffect(FolderDetailUiSideEffect.NavigateBack)
+            }
+        }
+    }
+}

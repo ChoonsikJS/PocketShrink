@@ -1,0 +1,568 @@
+package com.pocketshrink.app.feature.swipe
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.pocketshrink.app.domain.model.Photo
+import com.pocketshrink.app.ui.theme.CleanMint
+import com.pocketshrink.app.ui.theme.OceanBlue
+import com.pocketshrink.app.ui.theme.PocketColors
+import com.pocketshrink.app.ui.theme.PocketShrinkTheme
+import com.pocketshrink.app.ui.theme.SwipeCardShape
+import com.pocketshrink.app.ui.theme.VividCoral
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * 60fps 틴더식 스와이프 카드 덱 (SwipeCardDeck)
+ * 최대 3장의 카드를 계층형으로 렌더링하며 물리 회전/스케일/오프셋 보간을 수행합니다.
+ */
+@Composable
+fun SwipeCardDeck(
+    photos: List<Photo>,
+    onSwipeLeft: (Photo) -> Unit,   // Delete (휴지통)
+    onSwipeRight: (Photo) -> Unit,  // Keep (보관 유지)
+    onSwipeUp: (Photo) -> Unit,     // Move to Folder (폴더 지정)
+    modifier: Modifier = Modifier
+) {
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val coroutineScope = rememberCoroutineScope()
+
+    val screenWidth = configuration.screenWidthDp.dp
+    val screenWidthPx = with(density) { screenWidth.toPx() }
+    val horizontalThresholdPx = screenWidthPx * 0.35f
+    val verticalThresholdPx = with(density) { -120.dp.toPx() }
+
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        if (photos.isEmpty()) {
+            EmptyDeckPlaceholder()
+        } else {
+            // 최대 3장만 스택에 유지 (Z-Index 순서상 역순으로 렌더링: 2 -> 1 -> 0)
+            val visibleCards = photos.take(3)
+            val topPhoto = visibleCards.first()
+
+            // 최상단 카드의 물리 오프셋 애니메이션 상태
+            val offsetX = remember(topPhoto.id) { Animatable(0f) }
+            val offsetY = remember(topPhoto.id) { Animatable(0f) }
+
+            // 임계치 도달 여부 햅틱 트리거 상태 기억
+            var hasPassedThreshold by remember(topPhoto.id) { mutableStateOf(false) }
+
+            // 현재 드래그 진행률 (0f ~ 1f)
+            val dragProgress = (abs(offsetX.value) / horizontalThresholdPx).coerceIn(0f, 1f)
+
+            visibleCards.reversed().forEachIndexed { reverseIndex, photo ->
+                val cardIndex = visibleCards.size - 1 - reverseIndex
+                val isTopCard = cardIndex == 0
+
+                // 계층별 수학적 변형 공식 적용
+                val scale = if (isTopCard) {
+                    1.0f
+                } else {
+                    (0.94f - (cardIndex - 1) * 0.06f) + (0.06f * dragProgress)
+                }
+
+                val translateY = if (isTopCard) {
+                    offsetY.value
+                } else {
+                    with(density) { ((cardIndex * 16).dp.toPx() * (1f - dragProgress)) }
+                }
+
+                val rotation = if (isTopCard) {
+                    (offsetX.value / screenWidthPx) * 22f
+                } else {
+                    0f
+                }
+
+                val cardAlpha = if (isTopCard) {
+                    1.0f
+                } else {
+                    (0.85f - (cardIndex - 1) * 0.25f) + (0.15f * dragProgress)
+                }
+
+                val elevation = if (isTopCard) 6.dp else 2.dp
+
+                Card(
+                    shape = SwipeCardShape,
+                    elevation = CardDefaults.cardElevation(defaultElevation = elevation),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier
+                        .fillMaxWidth(0.88f)
+                        .aspectRatio(0.72f)
+                        .graphicsLayer {
+                            translationX = if (isTopCard) offsetX.value else 0f
+                            this.translationY = translateY
+                            scaleX = scale
+                            scaleY = scale
+                            rotationZ = rotation
+                            alpha = cardAlpha
+                        }
+                        .then(
+                            if (isTopCard) {
+                                Modifier.pointerInput(photo.id) {
+                                    detectDragGestures(
+                                        onDragStart = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            coroutineScope.launch {
+                                                val newX = offsetX.value + dragAmount.x
+                                                val newY = offsetY.value + dragAmount.y
+                                                offsetX.snapTo(newX)
+                                                offsetY.snapTo(newY)
+
+                                                // 임계치 도달 시 햅틱 피드백
+                                                val isExceeded = abs(newX) >= horizontalThresholdPx || newY <= verticalThresholdPx
+                                                if (isExceeded && !hasPassedThreshold) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    hasPassedThreshold = true
+                                                } else if (!isExceeded && hasPassedThreshold) {
+                                                    hasPassedThreshold = false
+                                                }
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            coroutineScope.launch {
+                                                when {
+                                                    // 우측 스와이프 (보관)
+                                                    offsetX.value >= horizontalThresholdPx -> {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        offsetX.animateTo(screenWidthPx * 1.5f, tween(240))
+                                                        onSwipeRight(photo)
+                                                    }
+                                                    // 좌측 스와이프 (삭제)
+                                                    offsetX.value <= -horizontalThresholdPx -> {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        offsetX.animateTo(-screenWidthPx * 1.5f, tween(240))
+                                                        onSwipeLeft(photo)
+                                                    }
+                                                    // 상단 스와이프 (폴더 이동)
+                                                    offsetY.value <= verticalThresholdPx && abs(offsetY.value) > abs(offsetX.value) -> {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        offsetY.animateTo(-screenWidthPx * 1.5f, tween(240))
+                                                        onSwipeUp(photo)
+                                                    }
+                                                    // 복귀 (Snap Back)
+                                                    else -> {
+                                                        hasPassedThreshold = false
+                                                        launch {
+                                                            offsetX.animateTo(
+                                                                targetValue = 0f,
+                                                                animationSpec = spring(
+                                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                                    stiffness = Spring.StiffnessMediumLow
+                                                                )
+                                                            )
+                                                        }
+                                                        launch {
+                                                            offsetY.animateTo(
+                                                                targetValue = 0f,
+                                                                animationSpec = spring(
+                                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                                    stiffness = Spring.StiffnessMediumLow
+                                                                )
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
+                            } else Modifier
+                        )
+                ) {
+                    PhotoCardContent(
+                        photo = photo,
+                        offsetX = if (isTopCard) offsetX.value else 0f,
+                        offsetY = if (isTopCard) offsetY.value else 0f,
+                        horizontalThreshold = horizontalThresholdPx,
+                        verticalThreshold = verticalThresholdPx
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 개별 사진 카드 내부 콘텐츠 및 방향별 반응형 시각 피드백 오버레이
+ */
+@Composable
+private fun PhotoCardContent(
+    photo: Photo,
+    offsetX: Float,
+    offsetY: Float,
+    horizontalThreshold: Float,
+    verticalThreshold: Float,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier.fillMaxSize()) {
+        // 1. 미디어 이미지
+        AsyncImage(
+            model = photo.uri,
+            contentDescription = photo.fileName,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // 2. 하단 그라디언트 딤 및 메타데이터 정보 바
+        CardMetadataBar(
+            photo = photo,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+
+        // 3. 리액티브 제스처 피드백 오버레이 (Left / Right / Up)
+        SwipeDirectionOverlay(
+            offsetX = offsetX,
+            offsetY = offsetY,
+            horizontalThreshold = horizontalThreshold,
+            verticalThreshold = verticalThreshold
+        )
+    }
+}
+
+/**
+ * 카드 하단 메타데이터 바 (파일명, 용량, 촬영일, 버킷명)
+ */
+@Composable
+private fun CardMetadataBar(
+    photo: Photo,
+    modifier: Modifier = Modifier
+) {
+    val dateFormat = remember { SimpleDateFormat("yyyy.MM.dd", Locale.getDefault()) }
+    val dateString = remember(photo.dateTakenEpochMs) {
+        dateFormat.format(Date(photo.dateTakenEpochMs))
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color(0x99000000),
+                        Color(0xE6000000)
+                    )
+                )
+            )
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        Column {
+            Text(
+                text = photo.fileName,
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${photo.formattedSize}  ·  $dateString",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFFCBD5E1)
+                )
+                if (photo.bucketName.isNotBlank()) {
+                    Text(
+                        text = "  ·  ${photo.bucketName}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 스와이프 제스처 방향별 실시간 비주얼 피드백 및 스탬프 뱃지
+ */
+@Composable
+private fun BoxScope.SwipeDirectionOverlay(
+    offsetX: Float,
+    offsetY: Float,
+    horizontalThreshold: Float,
+    verticalThreshold: Float
+) {
+    val isUpSwipe = offsetY < -30f && abs(offsetY) > abs(offsetX)
+    val isRightSwipe = offsetX > 20f && !isUpSwipe
+    val isLeftSwipe = offsetX < -20f && !isUpSwipe
+
+    when {
+        // ▶ 우측: 보관 (KEEP) - Clean Mint
+        isRightSwipe -> {
+            val progress = (offsetX / horizontalThreshold).coerceIn(0f, 0.85f)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                CleanMint.copy(alpha = progress * 0.7f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+            // 좌측 상단 보관 스탬프 뱃지 (+12도 회전)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(20.dp)
+                    .rotate(12f)
+                    .graphicsLayer {
+                        val stampScale = (progress * 1.2f).coerceIn(0.5f, 1.1f)
+                        scaleX = stampScale
+                        scaleY = stampScale
+                        alpha = progress.coerceIn(0f, 1f)
+                    }
+                    .border(3.dp, CleanMint, RoundedCornerShape(12.dp))
+                    .background(CleanMint.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Favorite,
+                        contentDescription = "보관",
+                        tint = CleanMint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "보관",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = CleanMint,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        // ◀ 좌측: 삭제 (TRASH) - Vivid Coral
+        isLeftSwipe -> {
+            val progress = (abs(offsetX) / horizontalThreshold).coerceIn(0f, 0.85f)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                VividCoral.copy(alpha = progress * 0.7f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+            // 우측 상단 삭제 스탬프 뱃지 (-12도 회전)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(20.dp)
+                    .rotate(-12f)
+                    .graphicsLayer {
+                        val stampScale = (progress * 1.2f).coerceIn(0.5f, 1.1f)
+                        scaleX = stampScale
+                        scaleY = stampScale
+                        alpha = progress.coerceIn(0f, 1f)
+                    }
+                    .border(3.dp, VividCoral, RoundedCornerShape(12.dp))
+                    .background(VividCoral.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "삭제",
+                        tint = VividCoral,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "삭제",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = VividCoral,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        // ▲ 상단: 폴더 이동 (MOVE TO FOLDER) - Ocean Blue
+        isUpSwipe -> {
+            val progress = (abs(offsetY) / abs(verticalThreshold)).coerceIn(0f, 0.85f)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                OceanBlue.copy(alpha = progress * 0.8f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+            // 중앙 폴더 지정 캡슐 뱃지 (상단 드래그 시에도 카드 중앙에 위치하여 화면 밖으로 가려지지 않고 선명하게 노출)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .graphicsLayer {
+                        val pillScale = (progress * 1.15f).coerceIn(0.7f, 1.15f)
+                        scaleX = pillScale
+                        scaleY = pillScale
+                        alpha = progress.coerceIn(0f, 1f)
+                    }
+                    .border(2.5.dp, OceanBlue, CircleShape)
+                    .background(OceanBlue.copy(alpha = 0.6f), CircleShape)
+                    .padding(horizontal = 22.dp, vertical = 12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Folder,
+                        contentDescription = "폴더 이동",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "폴더 이동",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 사진 정리가 모두 끝났을 때 노출되는 플레이스홀더
+ */
+@Composable
+private fun EmptyDeckPlaceholder() {
+    Surface(
+        shape = SwipeCardShape,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth(0.88f)
+            .aspectRatio(0.72f)
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    imageVector = Icons.Default.Image,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(64.dp)
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = "정리할 사진이 없습니다!",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "모든 사진 검토가 완료되었습니다 🎉",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SwipeCardDeckPreview() {
+    PocketShrinkTheme {
+        SwipeCardDeck(
+            photos = emptyList(),
+            onSwipeLeft = {},
+            onSwipeRight = {},
+            onSwipeUp = {}
+        )
+    }
+}

@@ -1,0 +1,180 @@
+package com.pocketshrink.app.feature.folder
+
+import androidx.lifecycle.viewModelScope
+import com.pocketshrink.app.core.common.base.BaseViewModel
+import com.pocketshrink.app.domain.model.Archive
+import com.pocketshrink.app.domain.model.Folder
+import com.pocketshrink.app.domain.model.FolderCategoryTag
+import com.pocketshrink.app.domain.model.Photo
+import com.pocketshrink.app.domain.repository.ArchiveRepository
+import com.pocketshrink.app.domain.repository.PhotoRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class FolderOrganizerViewModel @Inject constructor(
+    private val photoRepository: PhotoRepository,
+    private val archiveRepository: ArchiveRepository
+) : BaseViewModel<FolderOrganizerUiState, FolderOrganizerUiEvent, FolderOrganizerUiSideEffect>(
+    initialState = FolderOrganizerUiState(isLoading = true)
+) {
+
+    init {
+        loadData()
+    }
+
+    private fun loadData() {
+        viewModelScope.launch {
+            combine(
+                photoRepository.getAllFolders(),
+                archiveRepository.getAllArchives()
+            ) { folders, archives ->
+                Pair(folders, archives)
+            }.collect { (folders, archives) ->
+                setState {
+                    copy(
+                        folders = folders,
+                        archives = archives,
+                        isLoading = false
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onEvent(event: FolderOrganizerUiEvent) {
+        when (event) {
+            is FolderOrganizerUiEvent.SelectCategory -> {
+                setState { copy(selectedCategory = event.category) }
+            }
+
+            is FolderOrganizerUiEvent.UpdateSearchQuery -> {
+                setState { copy(searchQuery = event.query) }
+            }
+
+            is FolderOrganizerUiEvent.ClickFolder -> {
+                emitSideEffect(FolderOrganizerUiSideEffect.NavigateToFolderDetail(event.folder.bucketId, event.folder.bucketName))
+            }
+
+            is FolderOrganizerUiEvent.ClickArchive -> {
+                emitSideEffect(FolderOrganizerUiSideEffect.NavigateToArchiveViewer(event.archive.archiveId))
+            }
+
+            is FolderOrganizerUiEvent.OpenCreateFolderDialog -> {
+                setState { copy(isCreateFolderDialogOpen = true) }
+            }
+
+            is FolderOrganizerUiEvent.DismissCreateFolderDialog -> {
+                setState { copy(isCreateFolderDialogOpen = false) }
+            }
+
+            is FolderOrganizerUiEvent.CreateFolder -> {
+                setState { copy(isCreateFolderDialogOpen = false) }
+                viewModelScope.launch {
+                    val result = photoRepository.createFolder(event.name, event.tag)
+                    if (result is com.pocketshrink.app.core.common.result.AppResult.Success) {
+                        emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("폴더 [${event.name}] 생성 완료"))
+                    } else {
+                        emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("폴더 생성 실패"))
+                    }
+                }
+            }
+
+            is FolderOrganizerUiEvent.PhotoDropToFolder -> {
+                val updatedFolders = uiState.value.folders.map { folder ->
+                    if (folder.bucketId == event.targetBucketId) {
+                        folder.copy(photoCount = folder.photoCount + event.photoCount)
+                    } else folder
+                }
+                setState { copy(folders = updatedFolders, hoveredFolderBucketId = null) }
+                emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("${event.photoCount}장의 사진이 이동되었습니다."))
+            }
+
+            is FolderOrganizerUiEvent.SwipeCleanupFolder -> {
+                emitSideEffect(FolderOrganizerUiSideEffect.NavigateToFolderSwipe(event.folder.bucketId, event.folder.bucketName))
+            }
+
+            is FolderOrganizerUiEvent.DeleteFolder -> {
+                viewModelScope.launch {
+                    val result = photoRepository.deleteFolder(event.bucketId)
+                    if (result is com.pocketshrink.app.core.common.result.AppResult.Success) {
+                        emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("'${event.folderName}' 폴더가 완전히 삭제되었습니다."))
+                    } else {
+                        emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("폴더 삭제 실패"))
+                    }
+                }
+            }
+
+            is FolderOrganizerUiEvent.MoveFolderSubfolder -> {
+                viewModelScope.launch {
+                    val result = photoRepository.moveFolderAsSubfolder(event.sourceBucketId, event.targetBucketId)
+                    if (result is com.pocketshrink.app.core.common.result.AppResult.Success) {
+                        emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("폴더를 대상 폴더 안으로 이동했습니다."))
+                    } else {
+                        emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("폴더 이동 실패"))
+                    }
+                }
+            }
+
+            is FolderOrganizerUiEvent.MergeFolderPhotos -> {
+                viewModelScope.launch {
+                    val result = photoRepository.mergeFolderPhotos(event.sourceBucketId, event.targetBucketId)
+                    if (result is com.pocketshrink.app.core.common.result.AppResult.Success) {
+                        emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("사진을 모두 이동하고 이전 폴더를 삭제했습니다."))
+                    } else {
+                        emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("사진 이동 실패"))
+                    }
+                }
+            }
+
+            is FolderOrganizerUiEvent.CompressFolder -> {
+                viewModelScope.launch {
+                    val photos = photoRepository.getPhotosByBucket(event.folder.bucketId).firstOrNull() ?: emptyList()
+                    if (photos.isEmpty()) {
+                        emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("압축할 사진이 없습니다."))
+                    } else {
+                        setState { copy(activeCompressPhotos = photos, activeCompressFolder = event.folder) }
+                    }
+                }
+            }
+
+            is FolderOrganizerUiEvent.DismissCompressFolder -> {
+                setState { copy(activeCompressPhotos = null, activeCompressFolder = null) }
+            }
+
+            is FolderOrganizerUiEvent.ConfirmArchiveFolder -> {
+                val folder = uiState.value.activeCompressFolder ?: return
+                val photos = uiState.value.activeCompressPhotos ?: return
+                setState { copy(activeCompressPhotos = null, activeCompressFolder = null, isLoading = true) }
+                viewModelScope.launch {
+                    val isSmart = event.preset == com.pocketshrink.app.feature.archive.CompressionPreset.SMART_LIGHTWEIGHT
+                    val level = if (isSmart) 9 else 5
+                    val result = archiveRepository.compressFolderPhotos(
+                        bucketId = folder.bucketId,
+                        targetPhotos = photos,
+                        compressionLevel = level,
+                        isSmartCompression = isSmart,
+                        customArchiveName = event.archiveName
+                    ) { _, _ -> }
+                    when (result) {
+                        is com.pocketshrink.app.core.common.result.AppResult.Success -> {
+                            if (event.deleteOriginal) {
+                                photoRepository.confirmDeletion(photos.map { it.id })
+                            }
+                            emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("ZIP 아카이브 생성 완료"))
+                            setState { copy(isLoading = false) }
+                        }
+                        is com.pocketshrink.app.core.common.result.AppResult.Error -> {
+                            emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("압축 실패: ${result.exception.message}"))
+                            setState { copy(isLoading = false) }
+                        }
+                        else -> {}
+                    }
+                }
+            }
+        }
+    }
+}

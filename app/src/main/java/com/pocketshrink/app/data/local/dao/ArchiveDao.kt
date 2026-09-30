@@ -1,0 +1,47 @@
+package com.pocketshrink.app.data.local.dao
+
+import androidx.room.*
+import com.pocketshrink.app.data.local.entity.ArchiveEntity
+import com.pocketshrink.app.data.local.entity.ArchiveItemEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface ArchiveDao {
+
+    @Query("SELECT * FROM archives ORDER BY created_at_epoch_ms DESC")
+    fun getAllArchivesFlow(): Flow<List<ArchiveEntity>>
+
+    @Query("SELECT * FROM archives WHERE bucket_id = :bucketId ORDER BY created_at_epoch_ms DESC")
+    fun getArchivesByFolderFlow(bucketId: String): Flow<List<ArchiveEntity>>
+
+    @Query("SELECT * FROM archives WHERE archive_id = :archiveId")
+    suspend fun getArchiveById(archiveId: String): ArchiveEntity?
+
+    @Query("SELECT SUM(original_total_size_bytes - compressed_size_bytes) FROM archives")
+    fun getTotalSavedBytesFlow(): Flow<Long?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertArchive(archive: ArchiveEntity)
+
+    @Delete
+    suspend fun deleteArchive(archive: ArchiveEntity)
+
+    @Update
+    suspend fun updateArchive(archive: ArchiveEntity)
+
+    @Query("SELECT * FROM archive_items WHERE archive_id = :archiveId ORDER BY date_taken_epoch_ms DESC")
+    fun getItemsForArchiveFlow(archiveId: String): Flow<List<ArchiveItemEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertArchiveItems(items: List<ArchiveItemEntity>)
+
+    @Query("DELETE FROM archive_items WHERE archive_id = :archiveId")
+    suspend fun deleteItemsByArchiveId(archiveId: String)
+
+    @Query("DELETE FROM archive_items WHERE archive_id = :archiveId AND entry_name IN (:entryNames)")
+    suspend fun deleteItemsByEntryNames(archiveId: String, entryNames: List<String>)
+
+    @Query("SELECT COUNT(*) FROM archive_items WHERE archive_id = :archiveId")
+    suspend fun getItemCountForArchive(archiveId: String): Int
+}
+
