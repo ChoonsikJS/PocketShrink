@@ -43,6 +43,7 @@
 - [결정 2] **루트 디렉토리 표준화**: 기본 작업 경로를 `Environment.getExternalStorageDirectory()/pocketshrink` (`/storage/emulated/0/pocketshrink`)로 지정.
 - [결정 3] **인폴더 압축(In-Folder Zip) 기본 채택**: 압축 대상 폴더 경로 내에 직접 `.zip` 생성하여 파일 관리 직관성 극대화.
 - [결정 4] **3열 전용 반응형 카드 디자인**: 3열에 맞춰 카드 썸네일 비율, 폰트 크기, 패딩을 최적화하여 텍스트 잘림 방지.
+- [결정 5] **Git 버전 관리 전담 위임**: 사장님 지시에 따라 서기(`scrum_secretary`)가 GitHub 공식 저장소(`ChoonsikJS/PocketShrink`)의 브랜치, 원자적 커밋, 원격 푸시 및 태그 관리 전권을 맡아 빈틈없이 운영함.
 
 ---
 
@@ -50,6 +51,7 @@
 
 | 우선순위 | 담당 에이전트 | 작업 내용 | 파일 범위 |
 | :--- | :--- | :--- | :--- |
+| **P0** | `scrum_secretary` | GitHub 공식 저장소(`ChoonsikJS/PocketShrink`) 형상/버전 관리 및 원격 동기화 | Git Repository |
 | **P0** | `android_core_dev` | `root/pocketshrink` 파일/폴더 물리 생성 & 이동 로직 구현 | `PhotoRepositoryImpl.kt`, `FileStorageManager` |
 | **P0** | `android_core_dev` | 인폴더 ZIP 압축 경로를 `pocketshrink/{폴더명}/`으로 수정 | `ZipArchiveEngine.kt`, `ArchiveRepositoryImpl.kt` |
 | **P0** | `android_core_dev` | `MediaStoreObserver` 및 실시간 변경 감지 Flow 구현 | `MediaStoreScanner.kt`, `PhotoRepositoryImpl.kt` |
