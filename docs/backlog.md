@@ -183,7 +183,22 @@
 
 ---
 
-### 6. Next Sprint (Sprint 2 Backlog) 🚀 (총 3건)
+### 6. Sprint 1.7: Tomorrow's Agenda & UX Refinements (To-Do) 🚀 (총 6건)
+
+사장님의 5대 지시사항(2026-10-01 01:56 수립)에 따른 내일 착수 태스크 목록:
+
+| Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 파일 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`CORE-701`** | **P0** | Core/Archive | `android_core_dev` | **기존 폴더에 풀기 시 폴더 선택기 다이얼로그 연동**: 현재 존재하는 사진 폴더(앨범) 중 선택해서 풀기 (`ArchiveListScreen.kt`, `FolderOrganizerViewModel.kt`) | **To-Do** ⏳ |
+| **`CORE-702`** | **P0** | Core/Stats | `android_core_dev` | **정리하기 탭 상단 전체 장수/용량 명확화**: 모든 폴더 포함 전체 사진 총 장수 및 총 바이트 크기 집계 연동 (`PhotoDao.kt`, `CleanupHubViewModel.kt`) | **To-Do** ⏳ |
+| **`UI-701`** | **P0** | UI/Viewer | `android_ui_dev` | **최근 사진 미리보기 터치 시 풀스크린 확대 뷰어**: `FullScreenPhotoViewerDialog` 연동 및 핀치 줌 지원 (`CleanupHubScreen.kt`) | **To-Do** ⏳ |
+| **`UI-702`** | **P0** | UI/Layout | `android_ui_dev` | **정리하기 탭 앨범/기타폴더 3열 레이아웃 개편**: `GridCells.Fixed(3)` 통일 및 모던 카드 규격 맞춤 (`CleanupHubScreen.kt`) | **To-Do** ⏳ |
+| **`UI-703`** | **P0** | UI/Album | `ui_ux_designer`<br>`android_ui_dev` | **앨범 롱터치 팝업 설명 텍스트 제거 및 컴팩트 높이 적용**: 불필요한 설명 제거 및 바텀시트 height 축소 (`FolderOrganizerScreen.kt`) | **To-Do** ⏳ |
+| **`REV-701`** | **P0** | QA/Review | `code-reviewer` | **스프린트 1.7 에뮬레이터 실기기 런타임 전수 검증**: 5대 항목 터치 & 화면 캡처 전수 검증 | **To-Do** ⏳ |
+
+---
+
+### 7. Next Sprint (Sprint 2 Backlog) 🚀 (총 3건)
 
 다음 스프린트(Sprint 2)에서 고도화할 P2 태스크 목록입니다:
 
