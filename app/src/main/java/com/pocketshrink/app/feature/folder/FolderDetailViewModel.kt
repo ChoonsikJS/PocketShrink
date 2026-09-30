@@ -41,7 +41,8 @@ sealed interface FolderDetailUiEvent : UiEvent {
     data class ConfirmArchive(
         val preset: com.pocketshrink.app.feature.archive.CompressionPreset,
         val archiveName: String,
-        val deleteOriginal: Boolean
+        val deleteOriginal: Boolean,
+        val mergeArchiveId: String? = null
     ) : FolderDetailUiEvent
     data object NavigateBack : FolderDetailUiEvent
 }
@@ -150,19 +151,30 @@ class FolderDetailViewModel @Inject constructor(
                     val isSmart = event.preset == com.pocketshrink.app.feature.archive.CompressionPreset.SMART_LIGHTWEIGHT
                     val level = if (isSmart) 9 else 5
                     val selected = uiState.value.selectedPhotos
-                    val result = archiveRepository.compressFolderPhotos(
-                        bucketId = uiState.value.bucketId,
-                        targetPhotos = selected,
-                        compressionLevel = level,
-                        isSmartCompression = isSmart,
-                        customArchiveName = event.archiveName
-                    ) { _, _ -> }
+                    val result = if (event.mergeArchiveId != null) {
+                        archiveRepository.mergePhotosToArchive(
+                            archiveId = event.mergeArchiveId,
+                            targetPhotos = selected,
+                            compressionLevel = level,
+                            isSmartCompression = isSmart,
+                            onProgress = { _, _ -> }
+                        )
+                    } else {
+                        archiveRepository.compressFolderPhotos(
+                            bucketId = uiState.value.bucketId,
+                            targetPhotos = selected,
+                            compressionLevel = level,
+                            isSmartCompression = isSmart,
+                            customArchiveName = event.archiveName
+                        ) { _, _ -> }
+                    }
                     when (result) {
                         is com.pocketshrink.app.core.common.result.AppResult.Success -> {
                             if (event.deleteOriginal) {
                                 photoRepository.confirmDeletion(selected.map { it.id })
                             }
-                            emitSideEffect(FolderDetailUiSideEffect.ShowToast("ZIP 아카이브 생성 완료"))
+                            val msg = if (event.mergeArchiveId != null) "기존 아카이브에 병합 완료" else "ZIP 아카이브 생성 완료"
+                            emitSideEffect(FolderDetailUiSideEffect.ShowToast(msg))
                             setState { copy(selectedPhotoIds = emptySet(), isSelectionModeActive = false, isLoading = false) }
                         }
                         is com.pocketshrink.app.core.common.result.AppResult.Error -> {

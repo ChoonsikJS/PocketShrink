@@ -177,6 +177,112 @@ class ArchiveRepositoryImpl @Inject constructor(
         return AppResult.Success(archiveEntity.toDomain())
     }
 
+    override suspend fun mergePhotosToArchive(
+        archiveId: String,
+        targetPhotos: List<Photo>,
+        compressionLevel: Int,
+        isSmartCompression: Boolean,
+        onProgress: (percentage: Float, currentFile: String) -> Unit
+    ): AppResult<Archive> {
+        if (targetPhotos.isEmpty()) {
+            return AppResult.Error(AppException.FileNotFound("선택된 사진이 없습니다."))
+        }
+
+        val existingArchiveEntity = database.archiveDao().getArchiveById(archiveId)
+            ?: return AppResult.Error(AppException.FileNotFound("아카이브 정보를 찾을 수 없습니다: $archiveId"))
+
+        val targetFile = File(existingArchiveEntity.absolutePath)
+        if (!targetFile.exists()) {
+            return AppResult.Error(AppException.FileNotFound("디스크에 아카이브 파일이 존재하지 않습니다: ${existingArchiveEntity.absolutePath}"))
+        }
+
+        val zipTargets = targetPhotos.map { photo ->
+            ZipTargetItem(
+                mediaStoreUri = photo.uri,
+                sourceFilePath = photo.filePath,
+                entryFileName = photo.fileName,
+                sizeBytes = photo.sizeBytes
+            )
+        }
+
+        val cLevel = when (compressionLevel) {
+            1 -> CompressionLevel.FASTEST
+            3 -> CompressionLevel.FASTER
+            7 -> CompressionLevel.HIGHER
+            9 -> CompressionLevel.ULTRA
+            else -> CompressionLevel.NORMAL
+        }
+
+        var completedResult: ZipProgress.Completed? = null
+        var failedResult: ZipProgress.Failed? = null
+
+        zipEngine.merge(
+            archiveFilePath = existingArchiveEntity.absolutePath,
+            itemsToCompress = zipTargets,
+            compressionLevel = cLevel,
+            isSmartCompression = isSmartCompression
+        ).collect { progress ->
+            when (progress) {
+                is ZipProgress.Processing -> {
+                    onProgress(progress.percentage, progress.currentFileName)
+                }
+                is ZipProgress.Completed -> {
+                    completedResult = progress
+                }
+                is ZipProgress.Failed -> {
+                    failedResult = progress
+                }
+                else -> Unit
+            }
+        }
+
+        if (failedResult != null) {
+            return AppResult.Error(AppException.GeneralException(failedResult!!.cause))
+        }
+
+        val comp = completedResult ?: return AppResult.Error(
+            AppException.ZipIntegrityFailed(existingArchiveEntity.fileName, 0L, 0L)
+        )
+
+        val newOriginalTotalSize = existingArchiveEntity.originalTotalSizeBytes + targetPhotos.sumOf { it.sizeBytes }
+        val newCompressedSize = comp.archiveSizeBytes
+        val newRatio = if (newOriginalTotalSize > 0) {
+            (1.0f - (newCompressedSize.toFloat() / newOriginalTotalSize)).coerceIn(0f, 1f)
+        } else 0f
+        val newItemCount = existingArchiveEntity.itemCount + targetPhotos.size
+
+        val updatedArchiveEntity = existingArchiveEntity.copy(
+            originalTotalSizeBytes = newOriginalTotalSize,
+            compressedSizeBytes = newCompressedSize,
+            compressionRatio = newRatio,
+            itemCount = newItemCount
+        )
+        database.archiveDao().updateArchive(updatedArchiveEntity)
+
+        // 신규 아이템 엔트리 DB 추가
+        val items = targetPhotos.map { photo ->
+            ArchiveItemEntity(
+                archiveItemId = UUID.randomUUID().toString(),
+                archiveId = archiveId,
+                entryName = photo.fileName,
+                originalMediaStoreId = photo.id,
+                uncompressedSizeBytes = photo.sizeBytes,
+                compressedSizeBytes = (photo.sizeBytes * (1.0f - newRatio)).toLong(),
+                crc32 = 0L,
+                mimeType = photo.mimeType,
+                width = photo.width,
+                height = photo.height,
+                dateTakenEpochMs = photo.dateTakenEpochMs
+            )
+        }
+        database.archiveDao().insertArchiveItems(items)
+
+        // 원본 사진 상태 업데이트 (is_archived = 1)
+        database.photoDao().markAsArchived(targetPhotos.map { it.id }, archiveId)
+
+        return AppResult.Success(updatedArchiveEntity.toDomain())
+    }
+
     override suspend fun restoreArchivePhotos(
         archiveId: String,
         entryNames: List<String>,

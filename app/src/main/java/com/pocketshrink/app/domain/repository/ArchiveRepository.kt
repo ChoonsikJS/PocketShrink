@@ -47,6 +47,17 @@ interface ArchiveRepository {
     ): AppResult<Archive>
 
     /**
+     * 기존 아카이브에 사진들을 추가 병합 (기존 내용 100% 보존)
+     */
+    suspend fun mergePhotosToArchive(
+        archiveId: String,
+        targetPhotos: List<Photo>,
+        compressionLevel: Int,
+        isSmartCompression: Boolean = false,
+        onProgress: (percentage: Float, currentFile: String) -> Unit
+    ): AppResult<Archive>
+
+    /**
      * 아카이브 내부 사진 썸네일 비트맵 스트리밍 디코딩
      */
     suspend fun getEntryThumbnailBitmap(

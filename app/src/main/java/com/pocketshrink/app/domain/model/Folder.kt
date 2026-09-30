@@ -14,6 +14,9 @@ data class Folder(
     val isPinned: Boolean = false,
     val lastUpdatedEpochMs: Long = System.currentTimeMillis()
 ) {
+    val name: String get() = bucketName
+    val formattedSize: String get() = formattedTotalSize
+
     val formattedTotalSize: String
         get() = when {
             totalSizeBytes < 1024 -> "$totalSizeBytes B"

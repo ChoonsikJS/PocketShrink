@@ -159,7 +159,12 @@ sealed interface FolderOrganizerUiEvent : UiEvent {
     data class MergeFolderPhotos(val sourceBucketId: String, val targetBucketId: String) : FolderOrganizerUiEvent
     data class CompressFolder(val folder: Folder) : FolderOrganizerUiEvent
     data object DismissCompressFolder : FolderOrganizerUiEvent
-    data class ConfirmArchiveFolder(val preset: com.pocketshrink.app.feature.archive.CompressionPreset, val archiveName: String, val deleteOriginal: Boolean) : FolderOrganizerUiEvent
+    data class ConfirmArchiveFolder(
+        val preset: com.pocketshrink.app.feature.archive.CompressionPreset,
+        val archiveName: String,
+        val deleteOriginal: Boolean,
+        val mergeArchiveId: String? = null
+    ) : FolderOrganizerUiEvent
     data class SwipeCleanupFolder(val folder: Folder) : FolderOrganizerUiEvent
 }
 
@@ -384,12 +389,14 @@ fun FolderOrganizerScreen(
                 rawParent != null && rawParent != "/storage/emulated/0" && rawParent != "/sdcard" && rawParent.isNotBlank() -> rawParent
                 else -> "/storage/emulated/0/Pictures/${folder.bucketName.ifBlank { "Pictures" }}"
             }
+            val folderArchives = uiState.archives.filter { it.bucketId == folder.bucketId }
             com.pocketshrink.app.feature.archive.ZipArchiveBottomSheet(
                 selectedPhotos = photos,
                 targetFolderName = folder.bucketName,
                 targetFolderPath = targetFolderPath,
-                onConfirmArchive = { preset, archiveName, deleteOriginal ->
-                    onEvent(FolderOrganizerUiEvent.ConfirmArchiveFolder(preset, archiveName, deleteOriginal))
+                existingArchives = folderArchives,
+                onConfirmArchive = { preset, archiveName, deleteOriginal, mergeArchiveId ->
+                    onEvent(FolderOrganizerUiEvent.ConfirmArchiveFolder(preset, archiveName, deleteOriginal, mergeArchiveId))
                 },
                 onDismiss = { onEvent(FolderOrganizerUiEvent.DismissCompressFolder) }
             )

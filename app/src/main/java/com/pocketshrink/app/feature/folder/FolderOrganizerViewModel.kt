@@ -152,19 +152,29 @@ class FolderOrganizerViewModel @Inject constructor(
                 viewModelScope.launch {
                     val isSmart = event.preset == com.pocketshrink.app.feature.archive.CompressionPreset.SMART_LIGHTWEIGHT
                     val level = if (isSmart) 9 else 5
-                    val result = archiveRepository.compressFolderPhotos(
-                        bucketId = folder.bucketId,
-                        targetPhotos = photos,
-                        compressionLevel = level,
-                        isSmartCompression = isSmart,
-                        customArchiveName = event.archiveName
-                    ) { _, _ -> }
+                    val result = if (event.mergeArchiveId != null) {
+                        archiveRepository.mergePhotosToArchive(
+                            archiveId = event.mergeArchiveId,
+                            targetPhotos = photos,
+                            compressionLevel = level,
+                            isSmartCompression = isSmart
+                        ) { _, _ -> }
+                    } else {
+                        archiveRepository.compressFolderPhotos(
+                            bucketId = folder.bucketId,
+                            targetPhotos = photos,
+                            compressionLevel = level,
+                            isSmartCompression = isSmart,
+                            customArchiveName = event.archiveName
+                        ) { _, _ -> }
+                    }
                     when (result) {
                         is com.pocketshrink.app.core.common.result.AppResult.Success -> {
                             if (event.deleteOriginal) {
                                 photoRepository.confirmDeletion(photos.map { it.id })
                             }
-                            emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("ZIP 아카이브 생성 완료"))
+                            val msg = if (event.mergeArchiveId != null) "기존 ZIP에 병합 완료" else "ZIP 아카이브 생성 완료"
+                            emitSideEffect(FolderOrganizerUiSideEffect.ShowToast(msg))
                             setState { copy(isLoading = false) }
                         }
                         is com.pocketshrink.app.core.common.result.AppResult.Error -> {

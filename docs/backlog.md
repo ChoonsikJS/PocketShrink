@@ -6,16 +6,15 @@
 
 ## 📌 스프린트 상태 요약 (Sprint Status)
 
-- **스프린트 명칭**: **Sprint 1 (MVP 구현 & Pixel 7 Pro 안정화)**
-- **스프린트 기간**: 2026-09-29 ~ 2026-09-30 (완료)
-- **스프린트 1 MVP 달성률**: **100% (P0 / P1 전 항목 23/23 태스크 구현 및 검증 완료)**
-- **전체 프로젝트 진척률**: **88.5% (23 완료 / 3 잔여 - P2 스프린트 2 이관)**
+- **스프린트 명칭**: **Sprint 1.5 (전체 정리 리워크, 핀치 줌 & 아카이브 병합 무결성)**
+- **스프린트 기간**: 2026-10-01 (완료)
+- **스프린트 1.5 달성률**: **100% (P0 9/9 태스크 구현 및 검증 완료)**
 - **스프린트 성과 요약**:
-  1. 기기 내 미디어 스캔 및 Android 13+ Scoped Storage 호환 Clean Architecture 데이터 레이어 구축 완료.
-  2. 60fps 틴더식 스와이프 제스처 카드 스택(`SwipeCleanupScreen`) 및 1-Tap Undo 플로팅 바 구현 완료.
-  3. 🌟 **[킬러 기능]** `ZipArchiveEngine` (Zip4j 기반 인폴더 무손실 압축, 원자적 CRC32 검증, 무압축 스트리밍 뷰어 및 선택 복원) 완전 가동.
-  4. 스마트 앨범 브라우저(`FolderOrganizerScreen`) 및 3단 네비게이션 골격 구축 완료.
-  5. 🛠️ **[코드 리뷰 및 안정화]** Google Pixel 7 Pro 기기 즉시 종료(Crash) 원인(Coil INTERNET 퍼미션 누락 및 AVD GPU OpenGL 버퍼 에러) 완전 해결 및 실기기 런타임 무결성 검증 완료.
+  1. **전체 정리 메인 허브 4탭 체계**: 상단 "정리하기", [최근 사진 / 월별 사진 / 앨범 / 기타 폴더] 서브탭 분할 및 테마별 쾌속 스와이프 진입 프로토타입 구현 (`CleanupHubScreen`).
+  2. **하단 탭 메뉴 개편**: `[정리하기]`, `[앨범]`, `[스크린샷 정리]` 3대 메뉴 체계 확립.
+  3. **풀스크린 핀치 줌 뷰어**: 스와이프 카드 탭 시 확대 뷰어 호출 및 핀치 제스처/더블 탭(최대 4.0x) 지원 (`FullScreenPhotoViewerDialog`).
+  4. **앨범 상세 롱 터치 선택 모드**: 사진 목록 길게 누름 시 즉시 선택 모드 및 자동 체크 전환 (`FolderDetailScreen`).
+  5. 🌟 **아카이브 무손실 트랜잭션 병합**: 동일 폴더 내 아카이브 공존 시 "기존 아카이브 병합" vs "새 아카이브 분기(`(2).zip`)" 분기 처리 및 2+2 압축 시 4장 무결성 보존 실증.
 
 ---
 
@@ -149,21 +148,21 @@
 
 ---
 
-### 4. Sprint 1.5: Cleanup Hub Rework, Pinch Zoom & Archive Merge 📋 (총 8건)
+### 4. Sprint 1.5: Cleanup Hub Rework, Pinch Zoom & Archive Merge ✅ (총 9건 완료)
 
 사장님의 신규 리워크 지시사항(메인 정리 허브 4탭, 하단 탭 명칭 개편, 스와이프 핀치 줌, 앨범 롱터치 선택 모드, 아카이브 병합/분기) 스프린트 태스크:
 
 | Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 파일 | 상태 |
 | :--- | :---: | :---: | :--- | :--- | :---: |
-| **`CORE-501`** | **P0** | Core/Engine | `android_core_dev` | **ZipArchiveEngine 아카이브 병합(Append/Merge) 구현**: 기존 .zip에 사진 추가, 무결성 보존 및 Room DB 동기화 (`ZipArchiveEngine.kt`, `ArchiveRepositoryImpl.kt`) | **To-Do** |
-| **`CORE-502`** | **P0** | Core/Engine | `android_core_dev` | **동일 아카이브 감지 및 자동 네이밍 넘버링 로직**: `archiveName (2).zip` 자동 생성 유틸 (`ZipArchiveEngine.kt`) | **To-Do** |
-| **`CORE-503`** | **P0** | Core/Repo | `android_core_dev` | **월별 사진 및 카테고리별 사진 쿼리/그룹화 파이프라인**: `PhotoDao`, `PhotoRepositoryImpl` 월별 및 앨범/기타 분류 로직 | **To-Do** |
-| **`UI-501`** | **P0** | UI/Nav | `android_ui_dev` | **하단 탭 메뉴 개편**: `[정리하기]`, `[앨범]`, `[스크린샷 정리]` 라우팅 및 아이콘 갱신 (`PocketShrinkNavHost.kt`) | **To-Do** |
-| **`UI-502`** | **P0** | UI/Hub | `android_ui_dev` | **메인 정리 허브 프로토타입 구현**: 상단 "정리하기", 4개 서브탭(최근/월별/앨범/기타), 스와이프 진입 CTA (`CleanupHubScreen.kt`, `CleanupHubViewModel.kt`) | **To-Do** |
-| **`UI-503`** | **P0** | UI/Viewer | `android_ui_dev` | **스와이프 사진 탭 시 핀치 줌 풀스크린 뷰어 구현**: `detectTransformGestures` 확대/축소/팬 제스처 (`FullScreenPhotoViewerDialog.kt`, `SwipeCardDeck.kt`) | **To-Do** |
-| **`UI-504`** | **P0** | UI/Folder | `android_ui_dev` | **앨범 폴더 상세 사진 롱터치 선택 모드 전환**: `combinedClickable(onLongClick = ...)` 연동 (`FolderDetailScreen.kt`) | **To-Do** |
-| **`UI-505`** | **P0** | UI/Archive | `android_ui_dev` | **아카이브 병합 vs 신규 분기 선택 다이얼로그/바텀시트 연동**: 기존 아카이브 감지 시 병합/분기 모달 표출 (`ZipArchiveBottomSheet.kt`) | **To-Do** |
-| **`REV-501`** | **P0** | QA/Review | `code-reviewer` | **에뮬레이터 실기기 런타임 전수 검증**: 4탭 전환, 핀치 줌, 롱터치 선택, 2+2 압축 시 4장 보존 검증 | **To-Do** |
+| **`CORE-501`** | **P0** | Core/Engine | `android_core_dev` | **ZipArchiveEngine 아카이브 병합(Append/Merge) 구현**: 기존 .zip에 사진 추가, 무결성 보존 및 Room DB 동기화 (`ZipArchiveEngine.kt`, `ArchiveRepositoryImpl.kt`) | **Done** |
+| **`CORE-502`** | **P0** | Core/Engine | `android_core_dev` | **동일 아카이브 감지 및 자동 네이밍 넘버링 로직**: `archiveName (2).zip` 자동 생성 유틸 (`ZipArchiveEngine.kt`) | **Done** |
+| **`CORE-503`** | **P0** | Core/Repo | `android_core_dev` | **월별 사진 및 카테고리별 사진 쿼리/그룹화 파이프라인**: `PhotoDao`, `PhotoRepositoryImpl` 월별 및 앨범/기타 분류 로직 | **Done** |
+| **`UI-501`** | **P0** | UI/Nav | `android_ui_dev` | **하단 탭 메뉴 개편**: `[정리하기]`, `[앨범]`, `[스크린샷 정리]` 라우팅 및 아이콘 갱신 (`PocketShrinkNavHost.kt`) | **Done** |
+| **`UI-502`** | **P0** | UI/Hub | `android_ui_dev` | **메인 정리 허브 프로토타입 구현**: 상단 "정리하기", 4개 서브탭(최근/월별/앨범/기타), 스와이프 진입 CTA (`CleanupHubScreen.kt`, `CleanupHubViewModel.kt`) | **Done** |
+| **`UI-503`** | **P0** | UI/Viewer | `android_ui_dev` | **스와이프 사진 탭 시 핀치 줌 풀스크린 뷰어 구현**: `detectTransformGestures` 확대/축소/팬 제스처 (`FullScreenPhotoViewerDialog.kt`, `SwipeCardDeck.kt`) | **Done** |
+| **`UI-504`** | **P0** | UI/Folder | `android_ui_dev` | **앨범 폴더 상세 사진 롱터치 선택 모드 전환**: `combinedClickable(onLongClick = ...)` 연동 (`FolderDetailScreen.kt`) | **Done** |
+| **`UI-505`** | **P0** | UI/Archive | `android_ui_dev` | **아카이브 병합 vs 신규 분기 선택 다이얼로그/바텀시트 연동**: 기존 아카이브 감지 시 병합/분기 모달 표출 (`ZipArchiveBottomSheet.kt`) | **Done** |
+| **`REV-501`** | **P0** | QA/Review | `code-reviewer` | **에뮬레이터 실기기 런타임 전수 검증**: 4탭 전환, 핀치 줌, 롱터치 선택, 2+2 압축 시 4장 보존 검증 | **Done** |
 
 ---
 

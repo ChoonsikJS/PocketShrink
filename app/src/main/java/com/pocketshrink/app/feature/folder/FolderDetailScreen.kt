@@ -5,9 +5,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,13 +80,14 @@ import com.pocketshrink.app.ui.theme.VividCoral
  * 선택한 폴더 내의 사진 목록과 ZIP 압축 아카이브를 열람하고,
  * 사진 선택 시 하단 플로팅 듀얼 액션 바([🗑️ 삭제] / [📦 압축])를 통해 원하는 작업을 수행할 수 있습니다.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun FolderDetailScreen(
     uiState: FolderDetailUiState,
     onEvent: (FolderDetailUiEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var viewingPhoto by remember { mutableStateOf<Photo?>(null) }
 
@@ -246,13 +251,21 @@ fun FolderDetailScreen(
                                             .weight(1f)
                                             .aspectRatio(1f)
                                             .clip(RoundedCornerShape(8.dp))
-                                            .clickable {
-                                                if (uiState.isSelectionMode) {
-                                                    onEvent(FolderDetailUiEvent.TogglePhotoSelection(photo.id))
-                                                } else {
-                                                    viewingPhoto = photo
+                                            .combinedClickable(
+                                                onClick = {
+                                                    if (uiState.isSelectionMode) {
+                                                        onEvent(FolderDetailUiEvent.TogglePhotoSelection(photo.id))
+                                                    } else {
+                                                        viewingPhoto = photo
+                                                    }
+                                                },
+                                                onLongClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    if (!uiState.isSelectionMode) {
+                                                        onEvent(FolderDetailUiEvent.TogglePhotoSelection(photo.id))
+                                                    }
                                                 }
-                                            }
+                                            )
                                     ) {
                                         AsyncImage(
                                             model = photo.uri,
@@ -412,8 +425,9 @@ fun FolderDetailScreen(
                 selectedPhotos = uiState.selectedPhotos,
                 targetFolderName = uiState.folderName,
                 targetFolderPath = targetFolderPath,
-                onConfirmArchive = { preset, archiveName, deleteOriginal ->
-                    onEvent(FolderDetailUiEvent.ConfirmArchive(preset, archiveName, deleteOriginal))
+                existingArchives = uiState.archives,
+                onConfirmArchive = { preset, archiveName, deleteOriginal, mergeArchiveId ->
+                    onEvent(FolderDetailUiEvent.ConfirmArchive(preset, archiveName, deleteOriginal, mergeArchiveId))
                 },
                 onDismiss = { onEvent(FolderDetailUiEvent.DismissZipSheet) }
             )

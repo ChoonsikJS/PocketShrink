@@ -21,14 +21,18 @@ class SwipeViewModel @Inject constructor(
     private var isInitialized = false
     private var currentBucketId: String? = null
     private var currentBucketName: String? = null
+    private var currentYearMonthKey: String? = null
+    private var currentMonthTitle: String? = null
 
     fun setScreenshotMode(isScreenshot: Boolean) {
-        if (isInitialized && uiState.value.isScreenshotMode == isScreenshot && currentBucketId == null && (uiState.value.photos.isNotEmpty() || uiState.value.processedCount > 0)) {
+        if (isInitialized && uiState.value.isScreenshotMode == isScreenshot && currentBucketId == null && currentYearMonthKey == null && (uiState.value.photos.isNotEmpty() || uiState.value.processedCount > 0)) {
             return
         }
         isInitialized = true
         currentBucketId = null
         currentBucketName = null
+        currentYearMonthKey = null
+        currentMonthTitle = null
         setState { copy(isScreenshotMode = isScreenshot) }
         loadPhotos()
     }
@@ -40,6 +44,21 @@ class SwipeViewModel @Inject constructor(
         isInitialized = true
         currentBucketId = bucketId
         currentBucketName = bucketName
+        currentYearMonthKey = null
+        currentMonthTitle = null
+        setState { copy(isScreenshotMode = false) }
+        loadPhotos()
+    }
+
+    fun setMonthCleanupMode(yearMonthKey: String, title: String) {
+        if (isInitialized && currentYearMonthKey == yearMonthKey && (uiState.value.photos.isNotEmpty() || uiState.value.processedCount > 0)) {
+            return
+        }
+        isInitialized = true
+        currentBucketId = null
+        currentBucketName = null
+        currentYearMonthKey = yearMonthKey
+        currentMonthTitle = title
         setState { copy(isScreenshotMode = false) }
         loadPhotos()
     }
@@ -59,6 +78,28 @@ class SwipeViewModel @Inject constructor(
                         photoRepository.getRecentActivePhotosByBucket(currentBucketId!!, 150)
                     }.getOrDefault(emptyList())
                     bucketPhotos to "${currentBucketName ?: "폴더"} 정리"
+                }
+                currentYearMonthKey != null -> {
+                    val monthPhotos = runCatching {
+                        val parts = currentYearMonthKey!!.split("-")
+                        val year = parts.getOrNull(0)?.toIntOrNull() ?: 2026
+                        val month = parts.getOrNull(1)?.toIntOrNull() ?: 1
+                        val cal = java.util.Calendar.getInstance().apply {
+                            clear()
+                            set(java.util.Calendar.YEAR, year)
+                            set(java.util.Calendar.MONTH, month - 1)
+                            set(java.util.Calendar.DAY_OF_MONTH, 1)
+                        }
+                        val startMs = cal.timeInMillis
+                        cal.set(java.util.Calendar.DAY_OF_MONTH, cal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH))
+                        cal.set(java.util.Calendar.HOUR_OF_DAY, 23)
+                        cal.set(java.util.Calendar.MINUTE, 59)
+                        cal.set(java.util.Calendar.SECOND, 59)
+                        cal.set(java.util.Calendar.MILLISECOND, 999)
+                        val endMs = cal.timeInMillis
+                        photoRepository.getActivePhotosInDateRange(startMs, endMs)
+                    }.getOrDefault(emptyList())
+                    monthPhotos to "${currentMonthTitle ?: currentYearMonthKey} 정리"
                 }
                 uiState.value.isScreenshotMode -> {
                     val screenshots = photoRepository.getScreenshots().firstOrNull() ?: emptyList()

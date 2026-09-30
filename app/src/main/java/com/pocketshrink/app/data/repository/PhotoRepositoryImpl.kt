@@ -204,6 +204,16 @@ class PhotoRepositoryImpl @Inject constructor(
         return database.photoDao().getRecentActivePhotos(limit).map { it.toDomain() }
     }
 
+    override fun getAllActivePhotos(): Flow<List<Photo>> {
+        return database.photoDao().getAllActivePhotosFlow().map { list ->
+            list.map { it.toDomain() }
+        }
+    }
+
+    override suspend fun getActivePhotosInDateRange(startEpochMs: Long, endEpochMs: Long): List<Photo> {
+        return database.photoDao().getActivePhotosInDateRange(startEpochMs, endEpochMs).map { it.toDomain() }
+    }
+
     override fun getAllFolders(): Flow<List<Folder>> {
         return database.folderDao().getAllFoldersFlow().map { list ->
             list.map { it.toDomain() }

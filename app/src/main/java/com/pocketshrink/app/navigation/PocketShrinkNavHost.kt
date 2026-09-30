@@ -7,10 +7,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Screenshot
 import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Screenshot
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.Icon
@@ -45,6 +49,9 @@ import com.pocketshrink.app.feature.folder.FolderDetailViewModel
 import com.pocketshrink.app.feature.folder.FolderOrganizerScreen
 import com.pocketshrink.app.feature.folder.FolderOrganizerUiSideEffect
 import com.pocketshrink.app.feature.folder.FolderOrganizerViewModel
+import com.pocketshrink.app.feature.hub.CleanupHubScreen
+import com.pocketshrink.app.feature.hub.CleanupHubUiSideEffect
+import com.pocketshrink.app.feature.hub.CleanupHubViewModel
 import com.pocketshrink.app.feature.swipe.SwipeCleanupScreen
 import com.pocketshrink.app.feature.swipe.SwipeUiSideEffect
 import com.pocketshrink.app.feature.swipe.SwipeViewModel
@@ -55,15 +62,31 @@ sealed class Screen(
     val selectedIcon: ImageVector? = null,
     val unselectedIcon: ImageVector? = null
 ) {
-    // 1. 정리함 (B안: 첫 번째 탭, 박스 아이콘)
-    data object FolderOrganizer : Screen(
-        route = "folder_organizer",
-        title = "정리함",
-        selectedIcon = Icons.Filled.Inventory2,
-        unselectedIcon = Icons.Outlined.Inventory2
+    // 1. 정리하기 (신규 메인 허브: 최근/월별/앨범/기타 4탭)
+    data object CleanupHub : Screen(
+        route = "cleanup_hub",
+        title = "정리하기",
+        selectedIcon = Icons.Filled.CleaningServices,
+        unselectedIcon = Icons.Outlined.CleaningServices
     )
 
-    // 2. 전체 정리 (B안: 가운데 탭, 메인 진입점)
+    // 2. 앨범 (기존 정리함)
+    data object FolderOrganizer : Screen(
+        route = "folder_organizer",
+        title = "앨범",
+        selectedIcon = Icons.Filled.PhotoLibrary,
+        unselectedIcon = Icons.Outlined.PhotoLibrary
+    )
+
+    // 3. 스크린샷 정리
+    data object SwipeScreenshots : Screen(
+        route = "swipe_screenshots",
+        title = "스크린샷 정리",
+        selectedIcon = Icons.Filled.Screenshot,
+        unselectedIcon = Icons.Outlined.Screenshot
+    )
+
+    // 전체 사진 스와이프 정리 (허브에서 최근 사진 정리 클릭 시)
     data object SwipeAll : Screen(
         route = "swipe_all",
         title = "전체 정리",
@@ -71,13 +94,14 @@ sealed class Screen(
         unselectedIcon = Icons.Outlined.Style
     )
 
-    // 3. 스크린샷 정리 (B안: 세 번째 탭)
-    data object SwipeScreenshots : Screen(
-        route = "swipe_screenshots",
-        title = "스크린샷 정리",
-        selectedIcon = Icons.Filled.Screenshot,
-        unselectedIcon = Icons.Outlined.Screenshot
-    )
+    // 월별 스와이프 정리
+    data object MonthSwipeCleanup : Screen(
+        route = "month_swipe_cleanup/{yearMonth}?title={title}",
+        title = "월별 사진 정리"
+    ) {
+        fun createRoute(yearMonth: String, title: String) =
+            "month_swipe_cleanup/$yearMonth?title=$title"
+    }
 
     // 폴더 상세 열람 화면
     data object FolderDetail : Screen(
@@ -106,10 +130,10 @@ sealed class Screen(
     }
 }
 
-// B안 확정 순서: [정리함] - [전체 정리] - [스크린샷]
+// 개편된 하단 탭 메뉴: [정리하기] - [앨범] - [스크린샷 정리]
 val bottomNavItems = listOf(
+    Screen.CleanupHub,
     Screen.FolderOrganizer,
-    Screen.SwipeAll,
     Screen.SwipeScreenshots
 )
 
@@ -120,7 +144,7 @@ val bottomNavItems = listOf(
 fun PocketShrinkNavHost(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
-    startDestination: String = Screen.SwipeAll.route
+    startDestination: String = Screen.CleanupHub.route
 ) {
     val context = LocalContext.current
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -183,7 +207,46 @@ fun PocketShrinkNavHost(
                 fadeOut(animationSpec = tween(220))
             }
         ) {
-            // 1. 정리함 (폴더 및 아카이브 모음)
+            // 0. 정리하기 (메인 허브: 최근/월별/앨범/기타 4탭)
+            composable(Screen.CleanupHub.route) {
+                val viewModel: CleanupHubViewModel = hiltViewModel()
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(viewModel) {
+                    viewModel.sideEffect.collect { effect ->
+                        when (effect) {
+                            is CleanupHubUiSideEffect.NavigateToRecentCleanup -> {
+                                navController.navigate(Screen.SwipeAll.route)
+                            }
+                            is CleanupHubUiSideEffect.NavigateToMonthCleanup -> {
+                                navController.navigate(
+                                    Screen.MonthSwipeCleanup.createRoute(effect.yearMonthKey, effect.title)
+                                )
+                            }
+                            is CleanupHubUiSideEffect.NavigateToFolderCleanup -> {
+                                navController.navigate(
+                                    Screen.FolderSwipeCleanup.createRoute(effect.bucketId, effect.folderName)
+                                )
+                            }
+                            is CleanupHubUiSideEffect.NavigateToFolderDetail -> {
+                                navController.navigate(
+                                    Screen.FolderDetail.createRoute(effect.bucketId, effect.folderName)
+                                )
+                            }
+                            is CleanupHubUiSideEffect.ShowToast -> {
+                                Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                }
+
+                CleanupHubScreen(
+                    uiState = uiState,
+                    onEvent = viewModel::onEvent
+                )
+            }
+
+            // 1. 앨범 (기존 정리함 - 폴더 및 아카이브 모음)
             composable(Screen.FolderOrganizer.route) {
                 val viewModel: FolderOrganizerViewModel = hiltViewModel()
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -359,6 +422,45 @@ fun PocketShrinkNavHost(
                 val viewModel: SwipeViewModel = hiltViewModel()
                 LaunchedEffect(bucketId) {
                     viewModel.setFolderCleanupMode(bucketId, folderName)
+                }
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(viewModel) {
+                    viewModel.sideEffect.collect { effect ->
+                        when (effect) {
+                            is SwipeUiSideEffect.NavigateBack -> {
+                                navController.popBackStack()
+                            }
+                            is SwipeUiSideEffect.ShowToast -> {
+                                Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
+                            }
+                            is SwipeUiSideEffect.LaunchSystemTrashRequest -> {}
+                        }
+                    }
+                }
+
+                SwipeCleanupScreen(
+                    uiState = uiState,
+                    onEvent = viewModel::onEvent
+                )
+            }
+
+            // 7. 월별 사진 스와이프 정리 화면
+            composable(
+                route = Screen.MonthSwipeCleanup.route,
+                arguments = listOf(
+                    navArgument("yearMonth") { type = NavType.StringType },
+                    navArgument("title") {
+                        type = NavType.StringType
+                        defaultValue = "월별 사진 정리"
+                    }
+                )
+            ) { backStackEntry ->
+                val yearMonth = backStackEntry.arguments?.getString("yearMonth") ?: ""
+                val title = backStackEntry.arguments?.getString("title") ?: "월별 사진 정리"
+                val viewModel: SwipeViewModel = hiltViewModel()
+                LaunchedEffect(yearMonth) {
+                    viewModel.setMonthCleanupMode(yearMonth, title)
                 }
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 

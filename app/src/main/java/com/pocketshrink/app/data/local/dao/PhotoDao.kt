@@ -11,6 +11,12 @@ interface PhotoDao {
     @Query("SELECT * FROM photos WHERE is_trash_pending = 0 AND is_archived = 0 AND is_kept = 0 ORDER BY date_taken_epoch_ms DESC")
     fun getAllActivePhotosPaging(): PagingSource<Int, PhotoEntity>
 
+    @Query("SELECT * FROM photos WHERE is_trash_pending = 0 AND is_archived = 0 AND is_kept = 0 ORDER BY date_taken_epoch_ms DESC")
+    fun getAllActivePhotosFlow(): Flow<List<PhotoEntity>>
+
+    @Query("SELECT * FROM photos WHERE is_trash_pending = 0 AND is_archived = 0 AND is_kept = 0 AND date_taken_epoch_ms >= :startEpochMs AND date_taken_epoch_ms <= :endEpochMs ORDER BY date_taken_epoch_ms DESC")
+    suspend fun getActivePhotosInDateRange(startEpochMs: Long, endEpochMs: Long): List<PhotoEntity>
+
     @Query("SELECT * FROM photos WHERE is_trash_pending = 0 AND is_archived = 0 AND is_kept = 0 ORDER BY date_taken_epoch_ms DESC LIMIT :limit")
     suspend fun getRecentActivePhotos(limit: Int = 100): List<PhotoEntity>
 

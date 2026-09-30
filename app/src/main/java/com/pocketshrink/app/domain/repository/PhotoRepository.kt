@@ -35,6 +35,16 @@ interface PhotoRepository {
     suspend fun getRecentActivePhotos(limit: Int = 100): List<Photo>
 
     /**
+     * 전체 활성 사진 스트림 (정리 허브용)
+     */
+    fun getAllActivePhotos(): Flow<List<Photo>>
+
+    /**
+     * 특정 날짜 범위의 활성 사진 목록 조회
+     */
+    suspend fun getActivePhotosInDateRange(startEpochMs: Long, endEpochMs: Long): List<Photo>
+
+    /**
      * 전체 폴더 목록 스트림
      */
     fun getAllFolders(): Flow<List<Folder>>

@@ -58,11 +58,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.RadioButton
+import com.pocketshrink.app.core.zip.ZipArchiveNamingUtils
+import com.pocketshrink.app.domain.model.Archive
 import com.pocketshrink.app.domain.model.Photo
 import com.pocketshrink.app.ui.theme.ActionButtonShape
 import com.pocketshrink.app.ui.theme.BottomSheetShape
 import com.pocketshrink.app.ui.theme.CleanMint
 import com.pocketshrink.app.ui.theme.DeepAmethyst
+import com.pocketshrink.app.ui.theme.OceanBlue
 import com.pocketshrink.app.ui.theme.PocketColors
 import com.pocketshrink.app.ui.theme.PocketShrinkTheme
 import com.pocketshrink.app.ui.theme.VividCoral
@@ -103,7 +108,8 @@ fun ZipArchiveBottomSheet(
     selectedPhotos: List<Photo>,
     targetFolderName: String,
     targetFolderPath: String,
-    onConfirmArchive: (preset: CompressionPreset, archiveName: String, deleteOriginal: Boolean) -> Unit,
+    existingArchives: List<Archive> = emptyList(),
+    onConfirmArchive: (preset: CompressionPreset, archiveName: String, deleteOriginal: Boolean, mergeArchiveId: String?) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -117,8 +123,19 @@ fun ZipArchiveBottomSheet(
         "${sanitized}_archive_$dateSuffix.zip"
     }
 
+    var isMergeMode by remember(existingArchives) { mutableStateOf(existingArchives.isNotEmpty()) }
+    var selectedMergeArchive by remember(existingArchives) { mutableStateOf(existingArchives.firstOrNull()) }
+
+    val defaultBranchName = remember(targetFolderName, existingArchives) {
+        val existingNames = existingArchives.map { it.fileName }
+        val baseName = existingArchives.firstOrNull()?.fileName ?: initialArchiveName
+        ZipArchiveNamingUtils.generateNumberedArchiveName(baseName, existingNames)
+    }
+
     var selectedPreset by remember { mutableStateOf(CompressionPreset.SMART_LIGHTWEIGHT) }
-    var archiveName by remember { mutableStateOf(initialArchiveName) }
+    var archiveName by remember(isMergeMode, selectedMergeArchive) {
+        mutableStateOf(if (isMergeMode && selectedMergeArchive != null) selectedMergeArchive!!.fileName else defaultBranchName)
+    }
     var deleteOriginals by remember { mutableStateOf(true) }
 
     val estimatedSavedBytes = (totalOriginalBytes * selectedPreset.estimatedRatio).toLong()
@@ -203,11 +220,134 @@ fun ZipArchiveBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            // 기존 아카이브 감지 시 병합 vs 신규 분기 선택 카드
+            if (existingArchives.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = OceanBlue,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "기존 아카이브 발견 (${existingArchives.size}개)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // 옵션 1: 기존 아카이브 병합
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isMergeMode) DeepAmethyst.copy(alpha = 0.15f) else Color.Transparent,
+                            border = BorderStroke(
+                                width = if (isMergeMode) 1.5.dp else 1.dp,
+                                color = if (isMergeMode) DeepAmethyst else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    isMergeMode = true
+                                    archiveName = selectedMergeArchive?.fileName ?: initialArchiveName
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = isMergeMode,
+                                    onClick = {
+                                        isMergeMode = true
+                                        archiveName = selectedMergeArchive?.fileName ?: initialArchiveName
+                                    }
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = "기존 아카이브에 병합 (추천)",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "기존 압축 사진을 유지하면서 새 사진을 추가합니다.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    selectedMergeArchive?.let { arc ->
+                                        Text(
+                                            text = "대상: ${arc.fileName} (${arc.itemCount}장 보관 중)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = CleanMint,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        // 옵션 2: 새 아카이브 개별 생성 (분기)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (!isMergeMode) DeepAmethyst.copy(alpha = 0.15f) else Color.Transparent,
+                            border = BorderStroke(
+                                width = if (!isMergeMode) 1.5.dp else 1.dp,
+                                color = if (!isMergeMode) DeepAmethyst else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    isMergeMode = false
+                                    archiveName = defaultBranchName
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = !isMergeMode,
+                                    onClick = {
+                                        isMergeMode = false
+                                        archiveName = defaultBranchName
+                                    }
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = "새 아카이브로 개별 생성",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "기존과 별도로 '$defaultBranchName'을 생성합니다.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             // 1. [아카이브 파일명 입력]
             Text(
-                text = "아카이브 파일명",
+                text = if (isMergeMode) "병합 대상 아카이브" else "아카이브 파일명",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
@@ -215,19 +355,24 @@ fun ZipArchiveBottomSheet(
 
             OutlinedTextField(
                 value = archiveName,
-                onValueChange = { archiveName = it },
+                onValueChange = { if (!isMergeMode) archiveName = it },
+                enabled = !isMergeMode,
                 singleLine = true,
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.Edit,
                         contentDescription = null,
-                        tint = DeepAmethyst
+                        tint = if (isMergeMode) MaterialTheme.colorScheme.onSurfaceVariant else DeepAmethyst
                     )
                 },
+                supportingText = if (isMergeMode) {
+                    { Text("기존 아카이브에 사진들이 안전하게 추가 병합됩니다.", color = CleanMint) }
+                } else null,
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                     focusedBorderColor = DeepAmethyst,
                     unfocusedBorderColor = Color.Transparent
                 ),
@@ -368,7 +513,8 @@ fun ZipArchiveBottomSheet(
             Button(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onConfirmArchive(selectedPreset, archiveName, deleteOriginals)
+                    val mergeId = if (isMergeMode) selectedMergeArchive?.archiveId else null
+                    onConfirmArchive(selectedPreset, archiveName, deleteOriginals, mergeId)
                 },
                 shape = ActionButtonShape,
                 colors = ButtonDefaults.buttonColors(
@@ -399,7 +545,7 @@ fun ZipArchiveBottomSheet(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "📦 압축 시 ${formatBytes(estimatedSavedBytes)} 절감하고 보관하기",
+                        text = if (isMergeMode) "📦 기존 아카이브에 병합하고 보관하기" else "📦 압축 시 ${formatBytes(estimatedSavedBytes)} 절감하고 보관하기",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
@@ -420,7 +566,7 @@ private fun ZipArchiveBottomSheetPreview() {
             selectedPhotos = emptyList(),
             targetFolderName = "제주도 여행 2026",
             targetFolderPath = "/DCIM/Camera/제주도여행_2026",
-            onConfirmArchive = { _, _, _ -> },
+            onConfirmArchive = { _, _, _, _ -> },
             onDismiss = {}
         )
     }

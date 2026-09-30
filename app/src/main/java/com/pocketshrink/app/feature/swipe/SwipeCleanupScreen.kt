@@ -80,6 +80,7 @@ import com.pocketshrink.app.core.common.base.UiEvent
 import com.pocketshrink.app.core.common.base.UiSideEffect
 import com.pocketshrink.app.core.common.base.UiState
 import com.pocketshrink.app.domain.model.Photo
+import com.pocketshrink.app.feature.common.FullScreenPhotoViewerDialog
 import com.pocketshrink.app.feature.folder.QuickFolderAssignSheet
 import com.pocketshrink.app.ui.theme.ActionButtonShape
 import com.pocketshrink.app.ui.theme.BottomSheetShape
@@ -101,6 +102,7 @@ fun SwipeCleanupScreen(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    var viewerPhoto by remember { mutableStateOf<Photo?>(null) }
 
     Scaffold(
         topBar = {
@@ -186,6 +188,7 @@ fun SwipeCleanupScreen(
                 onSwipeLeft = { photo -> onEvent(SwipeUiEvent.SwipeLeft(photo)) },
                 onSwipeRight = { photo -> onEvent(SwipeUiEvent.SwipeRight(photo)) },
                 onSwipeUp = { photo -> onEvent(SwipeUiEvent.SwipeUp(photo)) },
+                onPhotoClick = { photo -> viewerPhoto = photo },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(bottom = 120.dp, top = 16.dp)
@@ -262,6 +265,16 @@ fun SwipeCleanupScreen(
                     onEvent(SwipeUiEvent.CreateNewFolderAndAssign(folderName, uiState.activePhotoForFolder))
                 },
                 onDismiss = { onEvent(SwipeUiEvent.DismissFolderAssignSheet) }
+            )
+        }
+
+        // 6. 사진 탭 시 전체화면 핀치 줌 뷰어 다이얼로그
+        viewerPhoto?.let { photo ->
+            FullScreenPhotoViewerDialog(
+                title = photo.fileName,
+                subtitle = "${String.format("%.1f MB", photo.sizeBytes / (1024.0 * 1024.0))} · ${photo.bucketName}",
+                imageUri = photo.uri,
+                onDismissRequest = { viewerPhoto = null }
             )
         }
     }

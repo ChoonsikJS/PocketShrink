@@ -95,6 +95,13 @@ interface ZipArchiveEngine {
         isSmartCompression: Boolean = false
     ): Flow<ZipProgress>
 
+    fun merge(
+        archiveFilePath: String,
+        itemsToCompress: List<ZipTargetItem>,
+        compressionLevel: CompressionLevel = CompressionLevel.NORMAL,
+        isSmartCompression: Boolean = false
+    ): Flow<ZipProgress>
+
     suspend fun getArchiveEntries(archivePath: String): AppResult<List<ZipEntryMeta>>
 
     suspend fun getEntryInputStream(archivePath: String, entryName: String): AppResult<InputStream>
@@ -302,6 +309,161 @@ class ZipArchiveEngineImpl @Inject constructor(
         }
     }.flowOn(Dispatchers.IO)
 
+    override fun merge(
+        archiveFilePath: String,
+        itemsToCompress: List<ZipTargetItem>,
+        compressionLevel: CompressionLevel,
+        isSmartCompression: Boolean
+    ): Flow<ZipProgress> = flow {
+        val targetFile = File(archiveFilePath)
+        if (!targetFile.exists() || !targetFile.isFile) {
+            throw AppException.FileNotFound("병합할 대상 아카이브 파일이 존재하지 않습니다: $archiveFilePath")
+        }
+
+        val totalBytes = itemsToCompress.sumOf { it.sizeBytes }
+        val totalFiles = itemsToCompress.size
+        emit(ZipProgress.Initializing(totalFiles, totalBytes))
+
+        // 대상 파일의 상위 폴더에 임시 트랜잭션 파일 생성
+        val parentDir = targetFile.parentFile ?: File(context.cacheDir, "zip_merge").apply { mkdirs() }
+        val tmpArchiveFile = File(parentDir, ".${targetFile.nameWithoutExtension}_merge_${System.currentTimeMillis()}.tmp.zip")
+
+        if (tmpArchiveFile.exists()) tmpArchiveFile.delete()
+
+        // 1. 기존 아카이브를 임시 파일로 복사하여 무결성 유지 (트랜잭션 롤백 보장)
+        targetFile.copyTo(tmpArchiveFile, overwrite = true)
+
+        val startTime = System.currentTimeMillis()
+        var processedBytes = 0L
+
+        try {
+            val zipFile = ZipFile(tmpArchiveFile)
+            if (!zipFile.isValidZipFile) {
+                throw AppException.ZipIntegrityFailed(targetFile.name, 0L, -1L)
+            }
+
+            // 기존 엔트리 이름 수집하여 중복 방지
+            val existingEntryNames = zipFile.fileHeaders.map { it.fileName }.toMutableSet()
+
+            itemsToCompress.forEachIndexed { index, item ->
+                emit(
+                    ZipProgress.Processing(
+                        currentFileIndex = index + 1,
+                        totalFiles = totalFiles,
+                        currentFileName = item.entryFileName,
+                        processedBytes = processedBytes,
+                        totalBytes = totalBytes,
+                        percentage = if (totalBytes > 0) processedBytes.toFloat() / totalBytes else 0f
+                    )
+                )
+
+                // 중복 파일명 처리 (동일 파일명이 이미 존재할 경우 접미사 부여)
+                var uniqueEntryName = item.entryFileName
+                if (uniqueEntryName in existingEntryNames) {
+                    val dotIndex = uniqueEntryName.lastIndexOf('.')
+                    val namePart = if (dotIndex != -1) uniqueEntryName.substring(0, dotIndex) else uniqueEntryName
+                    val extPart = if (dotIndex != -1) uniqueEntryName.substring(dotIndex) else ""
+                    var dupIndex = 1
+                    while ("${namePart}_$dupIndex$extPart" in existingEntryNames) {
+                        dupIndex++
+                    }
+                    uniqueEntryName = "${namePart}_$dupIndex$extPart"
+                }
+                existingEntryNames.add(uniqueEntryName)
+
+                val zipParameters = ZipParameters().apply {
+                    compressionMethod = CompressionMethod.DEFLATE
+                    this.compressionLevel = compressionLevel
+                    isIncludeRootFolder = false
+                    fileNameInZip = uniqueEntryName
+                }
+
+                if (isSmartCompression) {
+                    val compressedBytes = runCatching {
+                        val stream = if (File(item.sourceFilePath).exists()) {
+                            FileInputStream(File(item.sourceFilePath))
+                        } else {
+                            contentResolver.openInputStream(item.mediaStoreUri)
+                        }
+                        stream?.use { input ->
+                            val bmp = android.graphics.BitmapFactory.decodeStream(input)
+                            if (bmp != null) {
+                                val baos = java.io.ByteArrayOutputStream()
+                                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, baos)
+                                bmp.recycle()
+                                baos.toByteArray()
+                            } else null
+                        }
+                    }.getOrNull()
+
+                    if (compressedBytes != null && compressedBytes.isNotEmpty()) {
+                        zipFile.addStream(java.io.ByteArrayInputStream(compressedBytes), zipParameters)
+                        processedBytes += item.sizeBytes
+                    } else {
+                        contentResolver.openInputStream(item.mediaStoreUri)?.use { inputStream ->
+                            zipFile.addStream(inputStream, zipParameters)
+                            processedBytes += item.sizeBytes
+                        }
+                    }
+                } else {
+                    val file = File(item.sourceFilePath)
+                    if (file.exists() && file.isFile) {
+                        zipFile.addFile(file, zipParameters)
+                        processedBytes += item.sizeBytes
+                    } else {
+                        contentResolver.openInputStream(item.mediaStoreUri)?.use { inputStream ->
+                            zipFile.addStream(inputStream, zipParameters)
+                            processedBytes += item.sizeBytes
+                        }
+                    }
+                }
+            }
+
+            // 2. 무결성 정밀 검증
+            emit(ZipProgress.VerifyingIntegrity(0.95f))
+            if (!zipFile.isValidZipFile) {
+                throw AppException.ZipIntegrityFailed(tmpArchiveFile.name, 0L, -1L)
+            }
+
+            // 3. 원본 아카이브 파일에 원자적 교체
+            val renameSuccess = tmpArchiveFile.renameTo(targetFile)
+            if (!renameSuccess) {
+                tmpArchiveFile.copyTo(targetFile, overwrite = true)
+                tmpArchiveFile.delete()
+            }
+
+            // 4. MediaScanner 등록
+            runCatching {
+                MediaScannerConnection.scanFile(
+                    context,
+                    arrayOf(targetFile.absolutePath),
+                    arrayOf("application/zip"),
+                    null
+                )
+            }
+
+            val finalSizeBytes = targetFile.length()
+            val ratio = if (totalBytes > 0) {
+                (1.0f - (finalSizeBytes.toFloat() / (finalSizeBytes + totalBytes))).coerceIn(0f, 1f)
+            } else 0f
+
+            emit(
+                ZipProgress.Completed(
+                    archiveFilePath = targetFile.absolutePath,
+                    archiveSizeBytes = finalSizeBytes,
+                    originalTotalBytes = totalBytes,
+                    compressionRatio = ratio,
+                    durationMs = System.currentTimeMillis() - startTime
+                )
+            )
+        } catch (t: Throwable) {
+            if (tmpArchiveFile.exists()) {
+                tmpArchiveFile.delete()
+            }
+            emit(ZipProgress.Failed(t))
+        }
+    }.flowOn(Dispatchers.IO)
+
     override suspend fun getArchiveEntries(archivePath: String): AppResult<List<ZipEntryMeta>> =
         withContext(Dispatchers.IO) {
             runCatching {
@@ -493,6 +655,38 @@ class ZipArchiveEngineImpl @Inject constructor(
             "webp" -> "image/webp"
             "gif" -> "image/gif"
             else -> "image/jpeg"
+        }
+    }
+}
+
+/**
+ * 아카이브 네이밍 충돌 방지 및 자동 넘버링 유틸리티
+ */
+object ZipArchiveNamingUtils {
+    /**
+     * 파일명 충돌 시 넘버링 인덱스를 자동으로 부여합니다.
+     * 예: "1_archive.zip" -> "1_archive (2).zip"
+     *    "1_archive (2).zip" -> "1_archive (3).zip"
+     */
+    fun generateNumberedArchiveName(baseName: String, existingNames: Collection<String>): String {
+        val cleanBase = baseName.removeSuffix(".zip").trim()
+        val regex = Regex("""^(.*?)(?:\s*\((\d+)\))?$""")
+        val match = regex.matchEntire(cleanBase)
+        val prefix = match?.groupValues?.get(1)?.trim()?.ifBlank { cleanBase } ?: cleanBase
+
+        val normalizedExisting = existingNames.map { it.removeSuffix(".zip").trim().lowercase() }.toSet()
+
+        if (cleanBase.lowercase() !in normalizedExisting) {
+            return "$cleanBase.zip"
+        }
+
+        var index = 2
+        while (true) {
+            val candidate = "$prefix ($index)"
+            if (candidate.lowercase() !in normalizedExisting) {
+                return "$candidate.zip"
+            }
+            index++
         }
     }
 }
