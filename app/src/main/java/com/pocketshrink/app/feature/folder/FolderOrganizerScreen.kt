@@ -166,12 +166,15 @@ sealed interface FolderOrganizerUiEvent : UiEvent {
         val mergeArchiveId: String? = null
     ) : FolderOrganizerUiEvent
     data class SwipeCleanupFolder(val folder: Folder) : FolderOrganizerUiEvent
+    data object OpenArchiveList : FolderOrganizerUiEvent
 }
 
 sealed interface FolderOrganizerUiSideEffect : UiSideEffect {
     data class NavigateToFolderDetail(val bucketId: String, val folderName: String = "") : FolderOrganizerUiSideEffect
     data class NavigateToArchiveViewer(val archiveId: String) : FolderOrganizerUiSideEffect
     data class NavigateToFolderSwipe(val bucketId: String, val folderName: String) : FolderOrganizerUiSideEffect
+    data object NavigateToArchiveList : FolderOrganizerUiSideEffect
+    data class ShowBackupNotification(val message: String) : FolderOrganizerUiSideEffect
     data class ShowToast(val message: String) : FolderOrganizerUiSideEffect
 }
 
@@ -194,6 +197,7 @@ fun FolderOrganizerScreen(
     var isSearchExpanded by remember { mutableStateOf(false) }
     var isArchiveSheetOpen by remember { mutableStateOf(false) }
     var contextMenuFolder by remember { mutableStateOf<Folder?>(null) }
+    var emptyFolderToDelete by remember { mutableStateOf<Folder?>(null) }
 
     val query = uiState.searchQuery.trim()
     val filteredFolders = remember(uiState.folders, query) {
@@ -254,7 +258,7 @@ fun FolderOrganizerScreen(
                         )
                     } else {
                         Text(
-                            text = "정리함",
+                            text = "Album",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -327,11 +331,7 @@ fun FolderOrganizerScreen(
                                 archiveCount = filteredArchives.size,
                                 totalSavedBytes = totalSavedBytes,
                                 onClick = {
-                                    if (filteredArchives.size == 1) {
-                                        onEvent(FolderOrganizerUiEvent.ClickArchive(filteredArchives.first()))
-                                    } else {
-                                        isArchiveSheetOpen = true
-                                    }
+                                    onEvent(FolderOrganizerUiEvent.OpenArchiveList)
                                 }
                             )
                         }
@@ -358,7 +358,11 @@ fun FolderOrganizerScreen(
                 allFolders = uiState.folders,
                 onSwipeCleanup = { folder ->
                     contextMenuFolder = null
-                    onEvent(FolderOrganizerUiEvent.SwipeCleanupFolder(folder))
+                    if (folder.photoCount == 0) {
+                        emptyFolderToDelete = folder
+                    } else {
+                        onEvent(FolderOrganizerUiEvent.SwipeCleanupFolder(folder))
+                    }
                 },
                 onDeleteFolder = { folder ->
                     contextMenuFolder = null
@@ -429,6 +433,35 @@ fun FolderOrganizerScreen(
                 onDismiss = { onEvent(FolderOrganizerUiEvent.DismissCreateFolderDialog) }
             )
         }
+
+        // 빈 폴더 삭제 확인 다이얼로그 (아카이브는 자동 백업)
+        if (emptyFolderToDelete != null) {
+            val folder = emptyFolderToDelete!!
+            AlertDialog(
+                onDismissRequest = { emptyFolderToDelete = null },
+                title = { Text("정리할 사진 없음", fontWeight = FontWeight.Bold) },
+                text = { Text("'${folder.bucketName}' 폴더에 사진이 0장입니다. 이 폴더를 삭제하시겠습니까?\n(폴더 내 아카이브가 있다면 안전하게 백업 보관함으로 이동됩니다.)") },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val f = emptyFolderToDelete
+                            emptyFolderToDelete = null
+                            if (f != null) {
+                                onEvent(FolderOrganizerUiEvent.DeleteFolder(f.bucketId, f.bucketName))
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = VividCoral)
+                    ) {
+                        Text("삭제")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { emptyFolderToDelete = null }) {
+                        Text("취소")
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -494,10 +527,10 @@ fun FolderCard(
                     )
                 } else {
                     Icon(
-                        imageVector = if (isHovered) Icons.Default.FolderOpen else Icons.Default.Folder,
-                        contentDescription = null,
-                        tint = if (isHovered) CleanMint else OceanBlue,
-                        modifier = Modifier.size(28.dp)
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "빈 폴더",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }

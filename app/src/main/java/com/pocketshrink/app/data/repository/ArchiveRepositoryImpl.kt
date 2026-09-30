@@ -3,6 +3,7 @@ package com.pocketshrink.app.data.repository
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Environment
 import com.pocketshrink.app.core.common.result.AppException
 import com.pocketshrink.app.core.common.result.AppResult
 import com.pocketshrink.app.core.zip.ZipArchiveEngine
@@ -38,7 +39,50 @@ class ArchiveRepositoryImpl @Inject constructor(
 
     override fun getAllArchives(): Flow<List<Archive>> {
         return database.archiveDao().getAllArchivesFlow().map { list ->
-            list.map { it.toDomain() }
+            val backupDir = java.io.File(android.os.Environment.getExternalStorageDirectory(), "pocketshrink/backup_archive")
+            val backupFiles = if (backupDir.exists()) {
+                backupDir.listFiles()?.filter { it.isFile && it.extension.equals("zip", ignoreCase = true) }?.toList() ?: emptyList()
+            } else emptyList()
+
+            val entityFileNames = list.map { it.fileName }.toSet()
+
+            val updatedList = list.map { entity ->
+                val backupFile = backupFiles.firstOrNull { it.name == entity.fileName }
+                val isBackup = entity.bucketId == "backup_archive" ||
+                    entity.absolutePath.contains("backup_archive") ||
+                    backupFile != null
+                if (isBackup) {
+                    val resolvedPath = backupFile?.absolutePath ?: entity.absolutePath
+                    entity.copy(
+                        bucketId = "backup_archive",
+                        bucketName = "백업 보관소",
+                        absolutePath = resolvedPath
+                    ).toDomain()
+                } else {
+                    entity.toDomain()
+                }
+            }.toMutableList()
+
+            // Room DB에 없지만 backup_archive 폴더에 존재하는 파일들 추가
+            backupFiles.filterNot { it.name in entityFileNames }.forEach { bFile ->
+                updatedList.add(
+                    Archive(
+                        archiveId = bFile.name,
+                        fileName = bFile.name,
+                        absolutePath = bFile.absolutePath,
+                        bucketId = "backup_archive",
+                        bucketName = "백업 보관소",
+                        originalTotalSizeBytes = bFile.length() * 2,
+                        compressedSizeBytes = bFile.length(),
+                        compressionRatio = 0.5f,
+                        itemCount = 1,
+                        crc32Checksum = 0L,
+                        createdAtEpochMs = bFile.lastModified()
+                    )
+                )
+            }
+
+            updatedList
         }
     }
 
@@ -288,14 +332,26 @@ class ArchiveRepositoryImpl @Inject constructor(
         entryNames: List<String>,
         targetBucketName: String
     ): AppResult<List<Uri>> {
-        val archive = database.archiveDao().getArchiveById(archiveId)
-            ?: return AppResult.Error(AppException.FileNotFound("아카이브 정보를 찾을 수 없습니다: $archiveId"))
+        val dbArchive = database.archiveDao().getArchiveById(archiveId)
+        val backupDir = File(Environment.getExternalStorageDirectory(), "pocketshrink/backup_archive")
 
+        val actualFilePath = when {
+            dbArchive != null && File(dbArchive.absolutePath).exists() -> dbArchive.absolutePath
+            dbArchive != null && File(backupDir, dbArchive.fileName).exists() -> File(backupDir, dbArchive.fileName).absolutePath
+            File(backupDir, archiveId).exists() -> File(backupDir, archiveId).absolutePath
+            else -> dbArchive?.absolutePath ?: ""
+        }
+
+        if (actualFilePath.isBlank() || !File(actualFilePath).exists()) {
+            return AppResult.Error(AppException.FileNotFound("아카이브 실물 파일을 찾을 수 없습니다: $actualFilePath"))
+        }
+
+        val archiveFile = File(actualFilePath)
         var restoredUris: List<Uri> = emptyList()
         var error: Throwable? = null
 
         zipEngine.restoreEntries(
-            archivePath = archive.absolutePath,
+            archivePath = actualFilePath,
             entryNames = entryNames,
             targetBucketName = targetBucketName
         ).collect { progress ->
@@ -314,35 +370,53 @@ class ArchiveRepositoryImpl @Inject constructor(
             return AppResult.Error(AppException.GeneralException(error!!))
         }
 
-        // 🌟 복원된 아이템들은 archive_items 테이블에서 제거
-        database.archiveDao().deleteItemsByEntryNames(archiveId, entryNames)
-        val remainingCount = database.archiveDao().getItemCountForArchive(archiveId)
-        val archiveFile = File(archive.absolutePath)
+        if (restoredUris.isNotEmpty()) {
+            if (dbArchive != null) {
+                if (entryNames.isEmpty()) {
+                    database.archiveDao().deleteItemsByArchiveId(archiveId)
+                } else {
+                    database.archiveDao().deleteItemsByEntryNames(archiveId, entryNames)
+                }
+                val remainingCount = database.archiveDao().getItemCountForArchive(archiveId)
 
-        if (remainingCount == 0 || !archiveFile.exists() || archiveFile.length() == 0L) {
-            // 모든 사진이 복원되었거나 파일이 비었으면 아카이브 레코드 및 파일 완전 소각
-            database.archiveDao().deleteArchive(archive)
-            if (archiveFile.exists()) archiveFile.delete()
-            MediaScannerConnection.scanFile(context, arrayOf(archive.absolutePath), null, null)
-        } else {
-            // 잔여 사진이 남아있으면 아카이브 메타데이터(사진 수, 줄어든 파일 용량) 실측 갱신
-            database.archiveDao().updateArchive(
-                archive.copy(
-                    itemCount = remainingCount,
-                    compressedSizeBytes = archiveFile.length()
-                )
-            )
-            MediaScannerConnection.scanFile(context, arrayOf(archive.absolutePath), null, null)
+                if (remainingCount == 0 || !archiveFile.exists() || archiveFile.length() == 0L) {
+                    database.archiveDao().deleteArchive(dbArchive)
+                    if (archiveFile.exists()) archiveFile.delete()
+                    MediaScannerConnection.scanFile(context, arrayOf(archiveFile.absolutePath), null, null)
+                } else {
+                    database.archiveDao().updateArchive(
+                        dbArchive.copy(
+                            itemCount = remainingCount,
+                            compressedSizeBytes = archiveFile.length(),
+                            absolutePath = actualFilePath
+                        )
+                    )
+                    MediaScannerConnection.scanFile(context, arrayOf(archiveFile.absolutePath), null, null)
+                }
+            } else {
+                if (entryNames.isEmpty() || !archiveFile.exists() || archiveFile.length() == 0L) {
+                    if (archiveFile.exists()) archiveFile.delete()
+                    MediaScannerConnection.scanFile(context, arrayOf(archiveFile.absolutePath), null, null)
+                }
+            }
         }
 
         return AppResult.Success(restoredUris)
+    }
+
+    private fun resolveArchiveFilePath(path: String): String {
+        val file = File(path)
+        if (file.exists()) return path
+        val backupFile = File(Environment.getExternalStorageDirectory(), "pocketshrink/backup_archive/${file.name}")
+        if (backupFile.exists()) return backupFile.absolutePath
+        return path
     }
 
     override suspend fun getEntryInputStream(
         archivePath: String,
         entryName: String
     ): AppResult<InputStream> {
-        return zipEngine.getEntryInputStream(archivePath, entryName)
+        return zipEngine.getEntryInputStream(resolveArchiveFilePath(archivePath), entryName)
     }
 
     override suspend fun getEntryThumbnailBitmap(
@@ -351,7 +425,7 @@ class ArchiveRepositoryImpl @Inject constructor(
         reqWidth: Int,
         reqHeight: Int
     ): AppResult<android.graphics.Bitmap> {
-        return zipEngine.getEntryThumbnailBitmap(archivePath, entryName, reqWidth, reqHeight)
+        return zipEngine.getEntryThumbnailBitmap(resolveArchiveFilePath(archivePath), entryName, reqWidth, reqHeight)
     }
 
     override suspend fun deleteArchive(archiveId: String): AppResult<Unit> {

@@ -13,38 +13,38 @@ val OceanBlue = Color(0xFF0284C7)      // Action Move / Folder
 val DeepAmethyst = Color(0xFF8B5CF6)   // Killer: In-Folder ZIP Archive
 
 // ==========================================
-// Dark Theme Colors (Deep Dark Slate)
+// Dark Theme Colors (Tesla App Minimalist Dark)
 // ==========================================
-val DarkPrimary = Color(0xFF818CF8)
-val DarkOnPrimary = Color(0xFF0F172A)
-val DarkPrimaryContainer = Color(0xFF312E81)
-val DarkOnPrimaryContainer = Color(0xFFE0E7FF)
+val DarkPrimary = Color(0xFFF4F4F5)
+val DarkOnPrimary = Color(0xFF000000)
+val DarkPrimaryContainer = Color(0xFF27272A)
+val DarkOnPrimaryContainer = Color(0xFFFFFFFF)
 
-val DarkSecondary = Color(0xFF34D399)
-val DarkOnSecondary = Color(0xFF064E3B)
-val DarkSecondaryContainer = Color(0xFF065F46)
+val DarkSecondary = CleanMint
+val DarkOnSecondary = Color(0xFF000000)
+val DarkSecondaryContainer = Color(0xFF064E3B)
 val DarkOnSecondaryContainer = Color(0xFFA7F3D0)
 
-val DarkTertiary = Color(0xFFFBBF24)
-val DarkOnTertiary = Color(0xFF451A03)
-val DarkTertiaryContainer = Color(0xFF78350F)
+val DarkTertiary = CyberAmber
+val DarkOnTertiary = Color(0xFF000000)
+val DarkTertiaryContainer = Color(0xFF451A03)
 val DarkOnTertiaryContainer = Color(0xFFFEF3C7)
 
-val DarkError = Color(0xFFF87171)
-val DarkOnError = Color(0xFF450A0A)
-val DarkErrorContainer = Color(0xFF7F1D1D)
+val DarkError = VividCoral
+val DarkOnError = Color(0xFFFFFFFF)
+val DarkErrorContainer = Color(0xFF450A0A)
 val DarkOnErrorContainer = Color(0xFFFECACA)
 
-val DarkBackground = Color(0xFF090D16)
-val DarkOnBackground = Color(0xFFF1F5F9)
-val DarkSurface = Color(0xFF0F172A)
-val DarkOnSurface = Color(0xFFF8FAFC)
-val DarkSurfaceVariant = Color(0xFF1E293B)
-val DarkOnSurfaceVariant = Color(0xFF94A3B8)
-val DarkSurfaceContainerHigh = Color(0xFF1E293B)
-val DarkSurfaceContainerHighest = Color(0xFF334155)
-val DarkOutline = Color(0xFF475569)
-val DarkOutlineVariant = Color(0xFF1E293B)
+val DarkBackground = Color(0xFF000000)          // Pure Pitch Black
+val DarkOnBackground = Color(0xFFF4F4F5)        // Pure White Text
+val DarkSurface = Color(0xFF09090B)             // Obsidian Dark
+val DarkOnSurface = Color(0xFFF4F4F5)
+val DarkSurfaceVariant = Color(0xFF141417)      // Sleek Charcoal Card
+val DarkOnSurfaceVariant = Color(0xFF8E8E93)    // Clean Subtle Gray
+val DarkSurfaceContainerHigh = Color(0xFF18181C)
+val DarkSurfaceContainerHighest = Color(0xFF222226)
+val DarkOutline = Color(0xFF2A2A2E)             // Subtle Hairline Outline
+val DarkOutlineVariant = Color(0xFF1C1C20)
 
 // ==========================================
 // Light Theme Colors (Clean Light)

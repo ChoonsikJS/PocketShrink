@@ -548,48 +548,48 @@ class ZipArchiveEngineImpl @Inject constructor(
         entryNames: List<String>,
         targetBucketName: String
     ): Flow<ZipRestoreProgress> = flow {
-        val zipFile = ZipFile(archivePath)
-        val restoredUris = mutableListOf<Uri>()
-        var totalBytes = 0L
-
-        val collectionUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        } else {
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        }
-
-        entryNames.forEachIndexed { index, entryName ->
-            emit(ZipRestoreProgress.Progress(index + 1, entryNames.size, entryName))
-
-            val header = zipFile.getFileHeader(entryName) ?: return@forEachIndexed
-
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, "restored_${header.fileName}")
-                put(MediaStore.Images.Media.MIME_TYPE, guessMimeType(header.fileName))
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(
-                        MediaStore.Images.Media.RELATIVE_PATH,
-                        "${Environment.DIRECTORY_PICTURES}/$targetBucketName"
-                    )
-                    put(MediaStore.Images.Media.IS_PENDING, 1)
-                }
+        try {
+            val archiveFile = File(archivePath)
+            if (!archiveFile.exists()) {
+                emit(ZipRestoreProgress.Failed(java.io.FileNotFoundException("아카이브 실물 파일이 존재하지 않습니다: $archivePath")))
+                return@flow
             }
 
-            val insertedUri = contentResolver.insert(collectionUri, values)
-            if (insertedUri != null) {
-                zipFile.getInputStream(header).use { input ->
-                    contentResolver.openOutputStream(insertedUri)?.use { output ->
-                        input.copyTo(output)
+            val zipFile = ZipFile(archivePath)
+            val restoredUris = mutableListOf<Uri>()
+            var totalBytes = 0L
+
+            val targets = if (entryNames.isEmpty()) {
+                zipFile.fileHeaders.filterNot { it.isDirectory }.map { it.fileName }
+            } else entryNames
+
+            val picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+            val targetDir = File(picturesDir, targetBucketName).apply {
+                if (!exists()) mkdirs()
+            }
+
+            targets.forEachIndexed { index, entryName ->
+                emit(ZipRestoreProgress.Progress(index + 1, targets.size, entryName))
+
+                val header = zipFile.getFileHeader(entryName) ?: return@forEachIndexed
+                val rawName = header.fileName.substringAfterLast('/')
+                val outName = if (rawName.startsWith("restored_")) rawName else "restored_$rawName"
+                val destFile = File(targetDir, outName)
+
+                destFile.outputStream().use { fos ->
+                    zipFile.getInputStream(header).use { fis ->
+                        fis.copyTo(fos)
                     }
                 }
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    values.clear()
-                    values.put(MediaStore.Images.Media.IS_PENDING, 0)
-                    contentResolver.update(insertedUri, values, null, null)
-                }
+                MediaScannerConnection.scanFile(
+                    context,
+                    arrayOf(destFile.absolutePath),
+                    arrayOf(guessMimeType(destFile.name)),
+                    null
+                )
 
-                restoredUris.add(insertedUri)
+                restoredUris.add(Uri.fromFile(destFile))
                 totalBytes += header.uncompressedSize
 
                 // 🌟 복원된 사진은 ZIP 아카이브 내부에서 실물 엔트리 제거
@@ -597,15 +597,17 @@ class ZipArchiveEngineImpl @Inject constructor(
                     zipFile.removeFile(header.fileName)
                 }
             }
-        }
 
-        // 잔여 엔트리가 없으면 ZIP 파일 자체 삭제
-        val remaining = runCatching { zipFile.fileHeaders.filterNot { it.isDirectory } }.getOrDefault(emptyList())
-        if (remaining.isEmpty()) {
-            runCatching { File(archivePath).delete() }
-        }
+            // 잔여 엔트리가 없으면 ZIP 파일 자체 삭제
+            val remaining = runCatching { zipFile.fileHeaders.filterNot { it.isDirectory } }.getOrDefault(emptyList())
+            if (remaining.isEmpty()) {
+                runCatching { archiveFile.delete() }
+            }
 
-        emit(ZipRestoreProgress.Completed(restoredUris, totalBytes))
+            emit(ZipRestoreProgress.Completed(restoredUris, totalBytes))
+        } catch (t: Throwable) {
+            emit(ZipRestoreProgress.Failed(t))
+        }
     }.flowOn(Dispatchers.IO)
 
     override suspend fun verifyIntegrity(archivePath: String): AppResult<Boolean> =

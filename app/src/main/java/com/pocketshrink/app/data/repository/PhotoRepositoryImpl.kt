@@ -346,8 +346,8 @@ class PhotoRepositoryImpl @Inject constructor(
         )
     }
 
-    override suspend fun getRecentActivePhotosByBucket(bucketId: String, limit: Int): List<Photo> {
-        return database.photoDao().getRecentActivePhotosByBucket(bucketId, limit).map { it.toDomain() }
+    override suspend fun getRecentActivePhotosByBucket(bucketId: String, folderName: String?, limit: Int): List<Photo> {
+        return database.photoDao().getRecentActivePhotosByBucket(bucketId, folderName, limit).map { it.toDomain() }
     }
 
     override suspend fun updatePhotoKeptStatus(
@@ -358,27 +358,79 @@ class PhotoRepositoryImpl @Inject constructor(
         return AppResult.Success(Unit)
     }
 
-    override suspend fun deleteFolder(bucketId: String): AppResult<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun deleteFolder(bucketId: String): AppResult<List<String>> = withContext(Dispatchers.IO) {
         runCatching {
             val folder = database.folderDao().getFolderById(bucketId)
             val photos = database.photoDao().getPhotosByBucket(bucketId)
             val contentResolver = context.contentResolver
+            val backedUpArchives = mutableListOf<String>()
 
-            photos.forEach { entity ->
-                if (entity.filePath.isNotBlank()) {
-                    val file = File(entity.filePath)
-                    if (file.exists()) file.delete()
-                }
-                val uri = runCatching { Uri.parse(entity.uriString) }.getOrNull()
-                if (uri != null) {
-                    runCatching { contentResolver.delete(uri, null, null) }
-                }
+            // 1. 아카이브 자동 안전 백업 파이프라인 (/sdcard/pocketshrink/backup_archive/)
+            val backupDir = File(Environment.getExternalStorageDirectory(), "pocketshrink/backup_archive").apply {
+                if (!exists()) mkdirs()
             }
+            val folderArchives = database.archiveDao().getArchivesByBucket(bucketId)
 
             if (folder != null) {
                 val picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
                 val folderDir = File(picturesDir, folder.bucketName)
                 if (folderDir.exists()) {
+                    // 폴더 내 존재하는 모든 .zip 파일 백업 디렉토리로 안전 이동
+                    folderDir.listFiles()?.filter { it.isFile && it.extension.equals("zip", ignoreCase = true) }?.forEach { zipFile ->
+                        var destFile = File(backupDir, zipFile.name)
+                        if (destFile.exists() && destFile.absolutePath != zipFile.absolutePath) {
+                            destFile = File(backupDir, "${zipFile.nameWithoutExtension}_${System.currentTimeMillis()}.zip")
+                        }
+                        val moved = zipFile.renameTo(destFile)
+                        if (!moved) {
+                            zipFile.copyTo(destFile, overwrite = true)
+                            zipFile.delete()
+                        }
+                        backedUpArchives.add(zipFile.name)
+
+                        // Room DB 아카이브 정보 갱신
+                        val matchingEntity = database.archiveDao().findArchiveByFile(zipFile.name, zipFile.absolutePath)
+                            ?: folderArchives.firstOrNull { it.fileName == zipFile.name || it.absolutePath == zipFile.absolutePath }
+                        if (matchingEntity != null) {
+                            database.archiveDao().insertArchive(
+                                matchingEntity.copy(
+                                    bucketId = "backup_archive",
+                                    bucketName = "백업 보관소",
+                                    absolutePath = destFile.absolutePath
+                                )
+                            )
+                        } else {
+                            database.archiveDao().insertArchive(
+                                com.pocketshrink.app.data.local.entity.ArchiveEntity(
+                                    archiveId = java.util.UUID.randomUUID().toString(),
+                                    fileName = destFile.name,
+                                    absolutePath = destFile.absolutePath,
+                                    bucketId = "backup_archive",
+                                    bucketName = "백업 보관소",
+                                    originalTotalSizeBytes = destFile.length() * 2,
+                                    compressedSizeBytes = destFile.length(),
+                                    compressionRatio = 0.5f,
+                                    itemCount = 1,
+                                    crc32Checksum = 0L,
+                                    createdAtEpochMs = System.currentTimeMillis()
+                                )
+                            )
+                        }
+                    }
+
+                    // 2. 사진 파일 삭제
+                    photos.forEach { entity ->
+                        if (entity.filePath.isNotBlank()) {
+                            val file = File(entity.filePath)
+                            if (file.exists()) file.delete()
+                        }
+                        val uri = runCatching { Uri.parse(entity.uriString) }.getOrNull()
+                        if (uri != null) {
+                            runCatching { contentResolver.delete(uri, null, null) }
+                        }
+                    }
+
+                    // 3. 폴더 디렉토리 최종 삭제
                     folderDir.deleteRecursively()
                 }
             }
@@ -386,9 +438,9 @@ class PhotoRepositoryImpl @Inject constructor(
             database.photoDao().deletePhotosByBucket(bucketId)
             database.folderDao().deleteFolderById(bucketId)
             syncMediaStore()
-            Unit
+            backedUpArchives.toList()
         }.fold(
-            onSuccess = { AppResult.Success(Unit) },
+            onSuccess = { AppResult.Success(it) },
             onFailure = { AppResult.Error(com.pocketshrink.app.core.common.result.AppException.GeneralException(it)) }
         )
     }

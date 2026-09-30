@@ -17,6 +17,19 @@ data class Archive(
     val isEncrypted: Boolean = false,
     val createdAtEpochMs: Long = System.currentTimeMillis()
 ) {
+    val archiveName: String
+        get() = fileName.removeSuffix(".zip")
+
+    val photoCount: Int
+        get() = itemCount
+
+    val formattedCompressedSize: String
+        get() = when {
+            compressedSizeBytes < 1024 -> "$compressedSizeBytes B"
+            compressedSizeBytes < 1024 * 1024 -> String.format("%.1f KB", compressedSizeBytes / 1024.0)
+            else -> String.format("%.1f MB", compressedSizeBytes / (1024.0 * 1024.0))
+        }
+
     val savedBytes: Long
         get() = (originalTotalSizeBytes - compressedSizeBytes).coerceAtLeast(0L)
 

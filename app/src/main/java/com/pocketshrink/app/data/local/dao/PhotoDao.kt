@@ -20,8 +20,8 @@ interface PhotoDao {
     @Query("SELECT * FROM photos WHERE is_trash_pending = 0 AND is_archived = 0 AND is_kept = 0 ORDER BY date_taken_epoch_ms DESC LIMIT :limit")
     suspend fun getRecentActivePhotos(limit: Int = 100): List<PhotoEntity>
 
-    @Query("SELECT * FROM photos WHERE bucket_id = :bucketId AND is_trash_pending = 0 AND is_archived = 0 AND is_kept = 0 ORDER BY date_taken_epoch_ms DESC LIMIT :limit")
-    suspend fun getRecentActivePhotosByBucket(bucketId: String, limit: Int = 100): List<PhotoEntity>
+    @Query("SELECT * FROM photos WHERE (bucket_id = :bucketId OR (:folderName IS NOT NULL AND bucket_name = :folderName)) AND is_trash_pending = 0 AND is_archived = 0 ORDER BY date_taken_epoch_ms DESC LIMIT :limit")
+    suspend fun getRecentActivePhotosByBucket(bucketId: String, folderName: String? = null, limit: Int = 150): List<PhotoEntity>
 
     @Query("SELECT * FROM photos WHERE bucket_id = :bucketId AND is_trash_pending = 0 AND is_archived = 0 ORDER BY date_taken_epoch_ms DESC")
     fun getPhotosByBucketPaging(bucketId: String): PagingSource<Int, PhotoEntity>

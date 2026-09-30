@@ -101,11 +101,21 @@ class FolderOrganizerViewModel @Inject constructor(
                 viewModelScope.launch {
                     val result = photoRepository.deleteFolder(event.bucketId)
                     if (result is com.pocketshrink.app.core.common.result.AppResult.Success) {
-                        emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("'${event.folderName}' 폴더가 완전히 삭제되었습니다."))
+                        val backedUpArchives = result.data
+                        if (backedUpArchives.isNotEmpty()) {
+                            val msg = "폴더 내 ${backedUpArchives.joinToString(", ")} 이 자동으로 백업 되었습니다. 여전히 pocketshrink는 소중한 사진을 간직하고 있어요."
+                            emitSideEffect(FolderOrganizerUiSideEffect.ShowBackupNotification(msg))
+                        } else {
+                            emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("'${event.folderName}' 폴더가 완전히 삭제되었습니다."))
+                        }
                     } else {
                         emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("폴더 삭제 실패"))
                     }
                 }
+            }
+
+            is FolderOrganizerUiEvent.OpenArchiveList -> {
+                emitSideEffect(FolderOrganizerUiSideEffect.NavigateToArchiveList)
             }
 
             is FolderOrganizerUiEvent.MoveFolderSubfolder -> {
@@ -184,6 +194,29 @@ class FolderOrganizerViewModel @Inject constructor(
                         else -> {}
                     }
                 }
+            }
+        }
+    }
+
+    fun restoreArchive(archive: Archive, customTargetName: String? = null) {
+        viewModelScope.launch {
+            setState { copy(isLoading = true) }
+            val targetFolder = customTargetName?.takeIf { it.isNotBlank() } ?: archive.bucketName.ifBlank { "Restored" }
+            val result = archiveRepository.restoreArchivePhotos(
+                archiveId = archive.archiveId,
+                entryNames = emptyList(),
+                targetBucketName = targetFolder
+            )
+            setState { copy(isLoading = false) }
+            when (result) {
+                is com.pocketshrink.app.core.common.result.AppResult.Success -> {
+                    emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("'${archive.archiveName}.zip' 사진이 [$targetFolder] 폴더로 복원되었습니다."))
+                    photoRepository.syncMediaStore()
+                }
+                is com.pocketshrink.app.core.common.result.AppResult.Error -> {
+                    emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("복원 실패: ${result.exception.message}"))
+                }
+                else -> Unit
             }
         }
     }

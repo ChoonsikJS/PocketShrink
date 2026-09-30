@@ -75,7 +75,7 @@ class SwipeViewModel @Inject constructor(
             val (rawPhotos, sessionTitle) = when {
                 currentBucketId != null -> {
                     val bucketPhotos = runCatching {
-                        photoRepository.getRecentActivePhotosByBucket(currentBucketId!!, 150)
+                        photoRepository.getRecentActivePhotosByBucket(currentBucketId!!, currentBucketName, 150)
                     }.getOrDefault(emptyList())
                     bucketPhotos to "${currentBucketName ?: "폴더"} 정리"
                 }

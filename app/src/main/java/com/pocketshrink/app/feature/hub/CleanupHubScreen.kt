@@ -29,11 +29,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -50,9 +52,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,6 +87,36 @@ fun CleanupHubScreen(
     onEvent: (CleanupHubUiEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var folderToDelete by remember { mutableStateOf<Folder?>(null) }
+
+    if (folderToDelete != null) {
+        val folder = folderToDelete!!
+        AlertDialog(
+            onDismissRequest = { folderToDelete = null },
+            title = { Text("정리할 사진 없음", fontWeight = FontWeight.Bold) },
+            text = { Text("'${folder.name}' 폴더에 사진이 0장입니다. 이 폴더를 삭제하시겠습니까?\n(폴더 내 아카이브가 있다면 안전하게 백업 보관함으로 이동됩니다.)") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val f = folderToDelete
+                        folderToDelete = null
+                        if (f != null) {
+                            onEvent(CleanupHubUiEvent.DeleteFolder(f.bucketId, f.name))
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("폴더 삭제", color = MaterialTheme.colorScheme.onError)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { folderToDelete = null }) {
+                    Text("취소")
+                }
+            }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -189,7 +226,11 @@ fun CleanupHubScreen(
                                 onEvent(CleanupHubUiEvent.OpenFolderDetail(folder.bucketId, folder.name))
                             },
                             onStartCleanup = { folder ->
-                                onEvent(CleanupHubUiEvent.StartFolderCleanup(folder.bucketId, folder.name))
+                                if (folder.photoCount == 0) {
+                                    folderToDelete = folder
+                                } else {
+                                    onEvent(CleanupHubUiEvent.StartFolderCleanup(folder.bucketId, folder.name))
+                                }
                             }
                         )
                     }
@@ -201,7 +242,11 @@ fun CleanupHubScreen(
                                 onEvent(CleanupHubUiEvent.OpenFolderDetail(folder.bucketId, folder.name))
                             },
                             onStartCleanup = { folder ->
-                                onEvent(CleanupHubUiEvent.StartFolderCleanup(folder.bucketId, folder.name))
+                                if (folder.photoCount == 0) {
+                                    folderToDelete = folder
+                                } else {
+                                    onEvent(CleanupHubUiEvent.StartFolderCleanup(folder.bucketId, folder.name))
+                                }
                             }
                         )
                     }
@@ -497,10 +542,10 @@ private fun FolderGridTabContent(
                                 )
                             } else {
                                 Icon(
-                                    imageVector = Icons.Default.Folder,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                    modifier = Modifier.size(40.dp)
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "빈 폴더",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                    modifier = Modifier.size(28.dp)
                                 )
                             }
                         }

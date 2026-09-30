@@ -4,8 +4,13 @@ import android.widget.Toast
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import com.pocketshrink.app.feature.archive.ArchiveListScreen
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Inventory2
@@ -70,10 +75,10 @@ sealed class Screen(
         unselectedIcon = Icons.Outlined.CleaningServices
     )
 
-    // 2. 앨범 (기존 정리함)
+    // 2. Album (기존 정리함)
     data object FolderOrganizer : Screen(
         route = "folder_organizer",
-        title = "앨범",
+        title = "Album",
         selectedIcon = Icons.Filled.PhotoLibrary,
         unselectedIcon = Icons.Outlined.PhotoLibrary
     )
@@ -128,6 +133,12 @@ sealed class Screen(
         fun createRoute(bucketId: String, folderName: String) =
             "folder_swipe_cleanup/$bucketId?folderName=$folderName"
     }
+
+    // 압축 보관함 전용 목록 화면
+    data object ArchiveList : Screen(
+        route = "archive_list",
+        title = "압축 보관함"
+    )
 }
 
 // 개편된 하단 탭 메뉴: [정리하기] - [앨범] - [스크린샷 정리]
@@ -157,7 +168,9 @@ fun PocketShrinkNavHost(
             if (shouldShowBottomBar) {
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier.height(64.dp)
                 ) {
                     bottomNavItems.forEach { screen ->
                         val isSelected = currentRoute == screen.route
@@ -266,6 +279,12 @@ fun PocketShrinkNavHost(
                                 navController.navigate(
                                     Screen.FolderSwipeCleanup.createRoute(effect.bucketId, effect.folderName)
                                 )
+                            }
+                            is FolderOrganizerUiSideEffect.NavigateToArchiveList -> {
+                                navController.navigate(Screen.ArchiveList.route)
+                            }
+                            is FolderOrganizerUiSideEffect.ShowBackupNotification -> {
+                                Toast.makeText(context, effect.message, Toast.LENGTH_LONG).show()
                             }
                             is FolderOrganizerUiSideEffect.ShowToast -> {
                                 Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
@@ -481,6 +500,44 @@ fun PocketShrinkNavHost(
                 SwipeCleanupScreen(
                     uiState = uiState,
                     onEvent = viewModel::onEvent
+                )
+            }
+
+            // 8. 압축 보관함 전용 화면 (우측 슬라이드 인/아웃)
+            composable(
+                route = Screen.ArchiveList.route,
+                enterTransition = { slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(300)) },
+                exitTransition = { slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(300)) },
+                popEnterTransition = { slideInHorizontally(initialOffsetX = { -it }, animationSpec = tween(300)) },
+                popExitTransition = { slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(300)) }
+            ) {
+                val viewModel: FolderOrganizerViewModel = hiltViewModel()
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(viewModel) {
+                    viewModel.sideEffect.collect { effect ->
+                        when (effect) {
+                            is FolderOrganizerUiSideEffect.ShowToast -> {
+                                Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
+                            }
+                            is FolderOrganizerUiSideEffect.ShowBackupNotification -> {
+                                Toast.makeText(context, effect.message, Toast.LENGTH_LONG).show()
+                            }
+                            else -> Unit
+                        }
+                    }
+                }
+
+                ArchiveListScreen(
+                    archives = uiState.archives,
+                    totalSavedBytes = uiState.archives.sumOf { (it.originalTotalSizeBytes - it.compressedSizeBytes).coerceAtLeast(0L) },
+                    onArchiveClick = { archive ->
+                        navController.navigate(Screen.ZipViewer.createRoute(archive.archiveId))
+                    },
+                    onNavigateBack = { navController.popBackStack() },
+                    onRestoreArchive = { archive, customName ->
+                        viewModel.restoreArchive(archive, customName)
+                    }
                 )
             }
         }

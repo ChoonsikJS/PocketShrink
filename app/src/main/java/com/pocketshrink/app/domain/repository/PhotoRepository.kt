@@ -72,7 +72,7 @@ interface PhotoRepository {
     /**
      * 특정 폴더의 최근 활성 사진 목록 조회 (스와이프 정리용)
      */
-    suspend fun getRecentActivePhotosByBucket(bucketId: String, limit: Int = 100): List<Photo>
+    suspend fun getRecentActivePhotosByBucket(bucketId: String, folderName: String? = null, limit: Int = 150): List<Photo>
 
     /**
      * 보관(Keep) 상태 갱신
@@ -80,9 +80,9 @@ interface PhotoRepository {
     suspend fun updatePhotoKeptStatus(photoIds: List<Long>, isKept: Boolean): AppResult<Unit>
 
     /**
-     * 폴더 및 내부 사진 영구 삭제
+     * 폴더 및 내부 사진 영구 삭제 (보관된 아카이브가 있을 경우 backup으로 자동 안전 이동 후 아카이브 이름 목록 반환)
      */
-    suspend fun deleteFolder(bucketId: String): AppResult<Unit>
+    suspend fun deleteFolder(bucketId: String): AppResult<List<String>>
 
     /**
      * 폴더를 다른 폴더의 하위 폴더로 이동 (폴더 째로 이동)

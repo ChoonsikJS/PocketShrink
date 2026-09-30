@@ -166,7 +166,24 @@
 
 ---
 
-### 5. Next Sprint (Sprint 2 Backlog) 🚀 (총 3건)
+### 5. Sprint 1.6: Tesla Minimalist Style & Archive Auto-Backup 📋 (총 7건)
+
+사장님의 12대 피드백 및 디자인 개선 지시사항에 따른 스프린트 태스크:
+
+| Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 파일 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`CORE-601`** | **P0** | Core/DAO | `android_core_dev` | **폴더/앨범 스와이프 사진 로드 버그 수정**: `is_kept = 0` 필터 제거, `bucketId` 및 `folderName` 복합 매칭 (`PhotoDao.kt`, `PhotoRepositoryImpl.kt`, `SwipeViewModel.kt`) | **Done** ✅ |
+| **`CORE-602`** | **P0** | Core/Backup | `android_core_dev` | **0장 폴더 삭제 시 아카이브 자동 백업 및 2-Way 복원 분기**: `/sdcard/pocketshrink/backup_archive/` 안전 이동, 안내 알림창 및 복원 다이얼로그 (`PhotoRepositoryImpl.kt`, `ArchiveRepositoryImpl.kt`) | **Done** ✅ |
+| **`UI-601`** | **P0** | UI/Screen | `android_ui_dev` | **압축 보관함 우측 슬라이드 독립 화면 전환**: 상단 헤더 "압축 보관함", 하단 서브텍스트 "총 N개 · OOO KB 절감" (`ArchiveListScreen.kt`, `PocketShrinkNavHost.kt`) | **Done** ✅ |
+| **`UI-602`** | **P0** | UI/Swipe | `android_ui_dev` | **스와이프 화면 UI 정제**: 새로고침 버튼 제거, 상단 중앙 카테고리명/진행 카운터(`0/0`) 배치, 하단 4대 액션 버튼 재배치(`삭제-Undo-이동-보관`) (`SwipeCleanupScreen.kt`) | **Done** ✅ |
+| **`UI-603`** | **P0** | UI/Theme | `ui_ux_designer` | **Tesla 스타일 다크 테마 및 컴팩트 높이 적용**: Pitch Black/Dark Gray 팔레트, TopAppBar/NavigationBar 높이 축소 미니멀리즘 (`Theme.kt`, `Color.kt`) | **Done** ✅ |
+| **`UI-604`** | **P0** | UI/Album | `android_ui_dev` | **Album 탭 명칭 개편 및 빈 폴더 '✕' 썸네일 적용**: 2번째 탭 'Album' 명칭, 빈 폴더 슬림한 회색 '✕' 아이콘 (`PocketShrinkNavHost.kt`, `FolderOrganizerScreen.kt`) | **Done** ✅ |
+| **`UI-605`** | **P0** | UI/Defense | `android_ui_dev` | **0장 스와이프 진입 방어 및 빈 폴더 삭제 제안 다이얼로그**: 0장 시 안내 및 빈 폴더 삭제 여부 확인 연동 (`CleanupHubScreen.kt`, `FolderOrganizerScreen.kt`) | **Done** ✅ |
+| **`REV-601`** | **P0** | QA/Review | `code-reviewer` | **에뮬레이터 실기기 런타임 전수 검증**: 12대 항목 실기기 터치 & 화면 캡처 전수 검증 완료 | **Done** ✅ |
+
+---
+
+### 6. Next Sprint (Sprint 2 Backlog) 🚀 (총 3건)
 
 다음 스프린트(Sprint 2)에서 고도화할 P2 태스크 목록입니다:
 

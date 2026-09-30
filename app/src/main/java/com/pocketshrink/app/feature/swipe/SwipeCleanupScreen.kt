@@ -109,42 +109,29 @@ fun SwipeCleanupScreen(
             Column {
                 TopAppBar(
                     title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth().padding(end = 8.dp)
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = uiState.sessionTitle,
+                                text = uiState.sessionTitle.removeSuffix(" 정리").ifBlank { "사진 정리" },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-
-                            // 진행 카운터 뱃지 [ 32 / 120 ]
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp)
-                            ) {
-                                Text(
-                                    text = "${uiState.processedCount} / ${uiState.totalCount}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "${uiState.processedCount}/${uiState.totalCount}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.sp
+                            )
                         }
                     },
                     navigationIcon = {
-                        IconButton(onClick = { onEvent(SwipeUiEvent.RefreshPhotos) }) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "새로고침"
-                            )
-                        }
+                        Spacer(modifier = Modifier.width(48.dp))
                     },
                     actions = {
                         if (uiState.trashedPhotos.isNotEmpty()) {
@@ -156,6 +143,8 @@ fun SwipeCleanupScreen(
                                     tint = VividCoral
                                 )
                             }
+                        } else {
+                            Spacer(modifier = Modifier.width(48.dp))
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -300,27 +289,6 @@ private fun QuickActionBar(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // [ ↩️ ] 되돌리기 (48dp)
-        Surface(
-            shape = CircleShape,
-            color = if (canUndo) ElectricViolet.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHighest,
-            border = if (canUndo) androidx.compose.foundation.BorderStroke(1.5.dp, ElectricViolet) else null,
-            shadowElevation = if (canUndo) 6.dp else 2.dp,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .clickable(enabled = canUndo, onClick = onUndoClick)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Undo,
-                    contentDescription = "되돌리기",
-                    tint = if (canUndo) ElectricViolet else MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-        }
-
         // [ 🗑️ ] 삭제 (60dp)
         Surface(
             shape = CircleShape,
@@ -338,6 +306,27 @@ private fun QuickActionBar(
                     contentDescription = "삭제하기",
                     tint = VividCoral,
                     modifier = Modifier.size(28.dp)
+                )
+            }
+        }
+
+        // [ ↩️ ] 되돌리기 (48dp)
+        Surface(
+            shape = CircleShape,
+            color = if (canUndo) ElectricViolet.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHighest,
+            border = if (canUndo) androidx.compose.foundation.BorderStroke(1.5.dp, ElectricViolet) else null,
+            shadowElevation = if (canUndo) 6.dp else 2.dp,
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .clickable(enabled = canUndo, onClick = onUndoClick)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Undo,
+                    contentDescription = "되돌리기",
+                    tint = if (canUndo) ElectricViolet else MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }

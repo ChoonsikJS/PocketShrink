@@ -67,6 +67,7 @@ sealed interface CleanupHubUiEvent : UiEvent {
     data object StartRecentCleanup : CleanupHubUiEvent
     data class StartMonthlyCleanup(val yearMonthKey: String, val title: String) : CleanupHubUiEvent
     data class StartFolderCleanup(val bucketId: String, val folderName: String) : CleanupHubUiEvent
+    data class DeleteFolder(val bucketId: String, val folderName: String) : CleanupHubUiEvent
     data class OpenFolderDetail(val bucketId: String, val folderName: String) : CleanupHubUiEvent
 }
 
@@ -169,15 +170,39 @@ class CleanupHubViewModel @Inject constructor(
             }
 
             is CleanupHubUiEvent.StartRecentCleanup -> {
-                emitSideEffect(CleanupHubUiSideEffect.NavigateToRecentCleanup)
+                if (uiState.value.recentPhotos.isEmpty()) {
+                    emitSideEffect(CleanupHubUiSideEffect.ShowToast("정리할 최근 사진이 없습니다."))
+                } else {
+                    emitSideEffect(CleanupHubUiSideEffect.NavigateToRecentCleanup)
+                }
             }
 
             is CleanupHubUiEvent.StartMonthlyCleanup -> {
-                emitSideEffect(CleanupHubUiSideEffect.NavigateToMonthCleanup(event.yearMonthKey, event.title))
+                val group = uiState.value.monthlyGroups.firstOrNull { it.yearMonthKey == event.yearMonthKey }
+                if (group == null || group.photoCount == 0) {
+                    emitSideEffect(CleanupHubUiSideEffect.ShowToast("해당 월에 정리할 사진이 없습니다."))
+                } else {
+                    emitSideEffect(CleanupHubUiSideEffect.NavigateToMonthCleanup(event.yearMonthKey, event.title))
+                }
             }
 
             is CleanupHubUiEvent.StartFolderCleanup -> {
                 emitSideEffect(CleanupHubUiSideEffect.NavigateToFolderCleanup(event.bucketId, event.folderName))
+            }
+
+            is CleanupHubUiEvent.DeleteFolder -> {
+                viewModelScope.launch {
+                    val result = photoRepository.deleteFolder(event.bucketId)
+                    if (result is com.pocketshrink.app.core.common.result.AppResult.Success) {
+                        val backedUpArchives = result.data
+                        if (backedUpArchives.isNotEmpty()) {
+                            val msg = "폴더 내 ${backedUpArchives.joinToString(", ")} 이 자동으로 백업 되었습니다. 여전히 pocketshrink는 소중한 사진을 간직하고 있어요."
+                            emitSideEffect(CleanupHubUiSideEffect.ShowToast(msg))
+                        } else {
+                            emitSideEffect(CleanupHubUiSideEffect.ShowToast("'${event.folderName}' 폴더가 완전히 삭제되었습니다."))
+                        }
+                    }
+                }
             }
 
             is CleanupHubUiEvent.OpenFolderDetail -> {
