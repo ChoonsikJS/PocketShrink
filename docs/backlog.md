@@ -297,7 +297,34 @@
 
 ---
 
-### 14. Future Backlog (P2 Future Enhancements) 🚀
+### 14. Sprint 2.5: Folder Photo Loading & Multi-Fallback Sync (구현 완료 ✅)
+
+폴더 내 사진 로딩 실패 버그 해결 및 다중 폴백 동기화 파이프라인(2026-10-02):
+
+| Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 파일 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`CORE-250`**| **P0** | Core/DAO   | `android_core_dev` | **`PhotoDao` & `ArchiveDao` 3중 폴백 쿼리 확장**: `bucket_id` + `bucket_name` + `file_path` 다중 매칭으로 합성 해시 불일치 해결 (`PhotoDao.kt`, `ArchiveDao.kt`) | **Done** ✅ |
+| **`CORE-251`**| **P0** | Core/Sync  | `android_core_dev` | **`syncFolderPhotos` 및 `scanPhysicalFolders` 실측 동기화**: 미색인 디스크 사진 Room DB 즉시 삽입 및 `MediaScannerConnection` 등록 (`PhotoRepositoryImpl.kt`) | **Done** ✅ |
+| **`UI-250`**  | **P0** | UI/Folder  | `android_ui_dev` | **`FolderDetailViewModel` & 라우트 인코딩 안전화**: URL 디코딩, 폴더명 전달 및 진입 시 백그라운드 색인 동기화 (`FolderDetailViewModel.kt`, `PocketShrinkNavHost.kt`) | **Done** ✅ |
+| **`TEST-250`**| **P0** | QA/Test    | `android_core_dev` | **단위 테스트 및 APK 빌드 검증**: `FolderDetailPhotoQueryTest` 작성 및 `./gradlew testDebugUnitTest` 전수 통과, APK 바탕화면 배포 (`PocketShrink_테스트.apk`) | **Done** ✅ |
+
+---
+
+### 15. Sprint 3.0: Kept Photos Hub & Daily Stability Backlog 📋 (내일 할일 리스트업)
+
+사장님 지시사항 기반 내일 진행할 5대 핵심 기능 및 안정성 과제 목록 (계획 수립 전 요구사항 리스트업):
+
+| Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 내용 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`FEAT-301`**| **P0** | UI/Core    | `android_core_dev`<br>`android_ui_dev` | **스크린샷 정리 보관 사진 재노출 방지 및 전용 보관함 신설**: 스크린샷 정리 시 우측 스와이프(보관) 사진 덱 재진입 방지(`is_kept` 제외) 및 보관된 스크린샷만 따로 모아보는 독립 뷰어/화면 마련 | **Ready** 📋 |
+| **`FEAT-302`**| **P0** | UI/Album   | `ui_ux_designer`<br>`android_ui_dev` | **앨범 탭 상단 '보관된 사진' & '보관된 스크린샷' 모음 바 신설**: 최근/월별/앨범/기타폴더 스와이프 보관 사진을 앨범 탭 상단에 바(배너) 형태로 집계 표시 (아카이브 바 유사 스타일) | **Ready** 📋 |
+| **`FEAT-303`**| **P0** | UI/Viewer  | `android_ui_dev` | **전체화면 사진 뷰어 우측 상단 '클립보드에 복사' 아이콘 탑재**: 스와이프창 및 앨범창에서 사진을 탭해 전체화면으로 볼 때 우측 상단 툴바에 클립보드 복사 아이콘 추가 및 클립보드 저장 지원 | **Ready** 📋 |
+| **`FIX-304`** | **P0** | Core/Bug   | `android_core_dev` | **정리하기 탭 새로고침 버튼 터치 시 앱 셧다운/크래시 해결**: 새로고침 시 앱 종료/크래시 원인 분석 및 무중단 비동기 로직 개편 또는 자동 동기화 대체에 따른 버튼 제거 여부 결정 | **Ready** 📋 |
+| **`FIX-305`** | **P0** | Core/UI    | `android_core_dev`<br>`android_ui_dev` | **폴더/앨범 목록에 사진 수 '0장'으로 표기되는 카운팅 불일치 버그 수정**: 폴더 겉면에는 0장으로 뜨지만 진입 시 사진이 존재하는 메타데이터 카운트(`photoCount`) 동기화 이슈 디버깅 및 실측 반영 | **Ready** 📋 |
+
+---
+
+### 16. Future Backlog (P2 Future Enhancements) 🚀
 
 향후 고도화할 P2 태스크 목록입니다:
 
