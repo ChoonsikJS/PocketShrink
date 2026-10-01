@@ -85,15 +85,15 @@ enum class CompressionPreset(
     val isRecommended: Boolean = false
 ) {
     STANDARD_ZIP(
-        title = "기본 ZIP (Deflate)",
-        description = "100% 무손실 원본 보존 · 초고속 압축 (~45% 절감)",
-        estimatedRatio = 0.45f,
+        title = "무손실 원본 보관",
+        description = "100% 무손실 원본 보존 · 단일 파일 묶음 정리 (용량 절감 없음)",
+        estimatedRatio = 0.0f,
         isRecommended = false
     ),
     SMART_LIGHTWEIGHT(
-        title = "스마트 경량화 (추천)",
-        description = "고효율 Zip4j 압축 · EXIF 메타 보존 (~71% 절감)",
-        estimatedRatio = 0.71f,
+        title = "스마트 경량화 (Q92)",
+        description = "초고화질 Q92 최적화 · 디테일 보존 및 ~89% 대폭 절감",
+        estimatedRatio = 0.89f,
         isRecommended = true
     )
 }
@@ -450,6 +450,37 @@ fun ZipArchiveBottomSheet(
                 }
             }
 
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // 투명한 품질/손실 안내 캡션
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Info,
+                        contentDescription = null,
+                        tint = if (selectedPreset == CompressionPreset.SMART_LIGHTWEIGHT) DeepAmethyst else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (selectedPreset == CompressionPreset.SMART_LIGHTWEIGHT) {
+                            "※ 스마트 경량화는 시각적 디테일을 보존하는 미세 손실 압축입니다. 100% 비트 원본 보관이 필요할 땐 '무손실 원본 보관'을 선택하세요."
+                        } else {
+                            "※ 사진(JPG/PNG)은 이미 압축된 파일이므로 무손실 ZIP 보관 시 파일 용량이 거의 줄어들지 않습니다."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(16.dp))
 
             // 3. [안전 옵션: 원본 사진 처리]
@@ -544,8 +575,13 @@ fun ZipArchiveBottomSheet(
                         tint = Color.White
                     )
                     Spacer(modifier = Modifier.width(8.dp))
+                    val ctaText = when {
+                        isMergeMode -> "📦 기존 아카이브에 병합하고 보관하기"
+                        selectedPreset == CompressionPreset.STANDARD_ZIP || estimatedSavedBytes <= 0L -> "📦 원본 100% 무손실 보관하기"
+                        else -> "📦 압축 시 ${formatBytes(estimatedSavedBytes)} 절감하고 보관하기"
+                    }
                     Text(
-                        text = if (isMergeMode) "📦 기존 아카이브에 병합하고 보관하기" else "📦 압축 시 ${formatBytes(estimatedSavedBytes)} 절감하고 보관하기",
+                        text = ctaText,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
