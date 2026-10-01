@@ -20,6 +20,7 @@ data class FolderDetailUiState(
     val folderName: String = "",
     val photos: List<Photo> = emptyList(),
     val archives: List<Archive> = emptyList(),
+    val folders: List<com.pocketshrink.app.domain.model.Folder> = emptyList(),
     val selectedPhotoIds: Set<Long> = emptySet(),
     val isSelectionModeActive: Boolean = false,
     val isZipSheetOpen: Boolean = false,
@@ -44,6 +45,9 @@ sealed interface FolderDetailUiEvent : UiEvent {
         val deleteOriginal: Boolean,
         val mergeArchiveId: String? = null
     ) : FolderDetailUiEvent
+    data class MovePhoto(val photo: Photo, val targetFolder: com.pocketshrink.app.domain.model.Folder) : FolderDetailUiEvent
+    data class DeletePhoto(val photo: Photo) : FolderDetailUiEvent
+    data class CopyPhoto(val photo: Photo) : FolderDetailUiEvent
     data object NavigateBack : FolderDetailUiEvent
 }
 
@@ -57,7 +61,8 @@ sealed interface FolderDetailUiSideEffect : UiSideEffect {
 class FolderDetailViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val photoRepository: PhotoRepository,
-    private val archiveRepository: ArchiveRepository
+    private val archiveRepository: ArchiveRepository,
+    private val clipboardHelper: com.pocketshrink.app.core.util.ClipboardHelper
 ) : BaseViewModel<FolderDetailUiState, FolderDetailUiEvent, FolderDetailUiSideEffect>(
     initialState = FolderDetailUiState(
         bucketId = savedStateHandle.get<String>("bucketId") ?: "",
@@ -77,14 +82,16 @@ class FolderDetailViewModel @Inject constructor(
         viewModelScope.launch {
             combine(
                 photoRepository.getPhotosByBucket(bucketId),
-                archiveRepository.getArchivesByFolder(bucketId)
-            ) { photos, archives ->
-                Pair(photos, archives)
-            }.collect { (photos, archives) ->
+                archiveRepository.getArchivesByFolder(bucketId),
+                photoRepository.getAllFolders()
+            ) { photos, archives, folders ->
+                Triple(photos, archives, folders)
+            }.collect { (photos, archives, folders) ->
                 setState {
                     copy(
                         photos = photos,
                         archives = archives,
+                        folders = folders,
                         isLoading = false
                     )
                 }
@@ -188,6 +195,48 @@ class FolderDetailViewModel @Inject constructor(
 
             is FolderDetailUiEvent.NavigateBack -> {
                 emitSideEffect(FolderDetailUiSideEffect.NavigateBack)
+            }
+
+            is FolderDetailUiEvent.MovePhoto -> {
+                viewModelScope.launch {
+                    when (val res = photoRepository.movePhotoToBucket(event.photo.id, event.targetFolder.bucketId, event.targetFolder.name)) {
+                        is com.pocketshrink.app.core.common.result.AppResult.Success -> {
+                            emitSideEffect(FolderDetailUiSideEffect.ShowToast("'${event.targetFolder.name}' 폴더로 이동되었습니다."))
+                        }
+                        is com.pocketshrink.app.core.common.result.AppResult.Error -> {
+                            emitSideEffect(FolderDetailUiSideEffect.ShowToast("폴더 이동 실패: ${res.exception.message}"))
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+
+            is FolderDetailUiEvent.DeletePhoto -> {
+                viewModelScope.launch {
+                    when (val res = photoRepository.setTrashPending(listOf(event.photo.id), true)) {
+                        is com.pocketshrink.app.core.common.result.AppResult.Success -> {
+                            emitSideEffect(FolderDetailUiSideEffect.ShowToast("사진이 삭제되었습니다."))
+                        }
+                        is com.pocketshrink.app.core.common.result.AppResult.Error -> {
+                            emitSideEffect(FolderDetailUiSideEffect.ShowToast("삭제 실패: ${res.exception.message}"))
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+
+            is FolderDetailUiEvent.CopyPhoto -> {
+                viewModelScope.launch {
+                    when (val res = clipboardHelper.copyPhotoToClipboard(event.photo)) {
+                        is com.pocketshrink.app.core.common.result.AppResult.Success -> {
+                            emitSideEffect(FolderDetailUiSideEffect.ShowToast("클립보드에 복사되었습니다. 카카오톡이나 메모장에 붙여넣으세요"))
+                        }
+                        is com.pocketshrink.app.core.common.result.AppResult.Error -> {
+                            emitSideEffect(FolderDetailUiSideEffect.ShowToast("클립보드 복사 실패: ${res.exception.message}"))
+                        }
+                        else -> Unit
+                    }
+                }
             }
         }
     }

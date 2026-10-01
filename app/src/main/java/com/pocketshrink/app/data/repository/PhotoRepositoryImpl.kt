@@ -89,7 +89,16 @@ class PhotoRepositoryImpl @Inject constructor(
         }
     }
 
+    override fun getFavoritePhotos(): Flow<List<Photo>> {
+        return database.photoDao().getFavoritePhotosFlow().map { list ->
+            list.map { it.toDomain() }
+        }
+    }
+
     override fun getPhotosByBucket(bucketId: String): Flow<List<Photo>> {
+        if (bucketId == "favorites_virtual") {
+            return getFavoritePhotos()
+        }
         return database.photoDao().getPhotosByBucketFlow(bucketId).map { list ->
             list.map { it.toDomain() }
         }
@@ -210,6 +219,12 @@ class PhotoRepositoryImpl @Inject constructor(
         }
     }
 
+    override fun getAllPhotos(): Flow<List<Photo>> {
+        return database.photoDao().getAllPhotosFlow().map { list ->
+            list.map { it.toDomain() }
+        }
+    }
+
     override suspend fun getActivePhotosInDateRange(startEpochMs: Long, endEpochMs: Long): List<Photo> {
         return database.photoDao().getActivePhotosInDateRange(startEpochMs, endEpochMs).map { it.toDomain() }
     }
@@ -243,43 +258,18 @@ class PhotoRepositoryImpl @Inject constructor(
         val activeIds = photos.map { it.id }
         if (activeIds.isNotEmpty()) {
             database.photoDao().deletePhotosNotIn(activeIds)
-        } else {
-            database.photoDao().deleteAllPhotos()
         }
 
         val foldersResult = mediaStoreScanner.scanFolders()
         if (foldersResult is AppResult.Success) {
             val scannedFolders = foldersResult.data.toMutableList()
-            // 물리 디렉토리(Pictures/) 아래 존재하는 폴더들도 보존하여 빈 폴더가 삭제되지 않도록 처리
-            val picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
-            if (picturesDir.exists() && picturesDir.isDirectory) {
-                picturesDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
-                    val dirName = dir.name
-                    val existsInScanned = scannedFolders.any { it.bucketName.equals(dirName, ignoreCase = true) }
-                    if (!existsInScanned) {
-                        val bucketId = "custom_${Math.abs(dirName.hashCode())}"
-                        scannedFolders.add(
-                            com.pocketshrink.app.domain.model.Folder(
-                                bucketId = bucketId,
-                                bucketName = dirName,
-                                relativePath = "Pictures/$dirName",
-                                photoCount = 0,
-                                totalSizeBytes = 0L,
-                                coverPhotoUri = null,
-                                isPinned = false,
-                                customCategoryTag = null
-                            )
-                        )
-                    }
-                }
-            }
+            // 보조 스캔: 실제 물리 디렉토리가 존재하는 서브폴더 보존
+            runCatching { scanPhysicalFolders(scannedFolders) }
 
             database.folderDao().upsertFolders(scannedFolders.map { it.toEntity() })
             val activeBucketIds = scannedFolders.map { it.bucketId }
             if (activeBucketIds.isNotEmpty()) {
                 database.folderDao().deleteFoldersNotIn(activeBucketIds)
-            } else {
-                database.folderDao().deleteAllFolders()
             }
         }
 
@@ -347,6 +337,9 @@ class PhotoRepositoryImpl @Inject constructor(
     }
 
     override suspend fun getRecentActivePhotosByBucket(bucketId: String, folderName: String?, limit: Int): List<Photo> {
+        if (bucketId == "favorites_virtual") {
+            return database.photoDao().getRecentFavoritePhotos(limit).map { it.toDomain() }
+        }
         return database.photoDao().getRecentActivePhotosByBucket(bucketId, folderName, limit).map { it.toDomain() }
     }
 
@@ -372,9 +365,8 @@ class PhotoRepositoryImpl @Inject constructor(
             val folderArchives = database.archiveDao().getArchivesByBucket(bucketId)
 
             if (folder != null) {
-                val picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
-                val folderDir = File(picturesDir, folder.bucketName)
-                if (folderDir.exists()) {
+                val folderDir = findPhysicalFolder(folder.bucketName, folder.relativePath)
+                if (folderDir != null && folderDir.exists()) {
                     // 폴더 내 존재하는 모든 .zip 파일 백업 디렉토리로 안전 이동
                     folderDir.listFiles()?.filter { it.isFile && it.extension.equals("zip", ignoreCase = true) }?.forEach { zipFile ->
                         var destFile = File(backupDir, zipFile.name)
@@ -449,10 +441,11 @@ class PhotoRepositoryImpl @Inject constructor(
         runCatching {
             val sourceFolder = database.folderDao().getFolderById(sourceBucketId) ?: return@runCatching Unit
             val targetFolder = database.folderDao().getFolderById(targetBucketId) ?: return@runCatching Unit
-            val picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
 
-            val sourceDir = File(picturesDir, sourceFolder.bucketName)
-            val targetDir = File(picturesDir, targetFolder.bucketName)
+            val sourceDir = findPhysicalFolder(sourceFolder.bucketName, sourceFolder.relativePath)
+                ?: File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), sourceFolder.bucketName)
+            val targetDir = findPhysicalFolder(targetFolder.bucketName, targetFolder.relativePath)
+                ?: File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), targetFolder.bucketName)
             if (!targetDir.exists()) targetDir.mkdirs()
 
             val destDir = File(targetDir, sourceFolder.bucketName)
@@ -481,10 +474,11 @@ class PhotoRepositoryImpl @Inject constructor(
         runCatching {
             val sourceFolder = database.folderDao().getFolderById(sourceBucketId) ?: return@runCatching Unit
             val targetFolder = database.folderDao().getFolderById(targetBucketId) ?: return@runCatching Unit
-            val picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
 
-            val sourceDir = File(picturesDir, sourceFolder.bucketName)
-            val targetDir = File(picturesDir, targetFolder.bucketName)
+            val sourceDir = findPhysicalFolder(sourceFolder.bucketName, sourceFolder.relativePath)
+                ?: File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), sourceFolder.bucketName)
+            val targetDir = findPhysicalFolder(targetFolder.bucketName, targetFolder.relativePath)
+                ?: File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), targetFolder.bucketName)
             if (!targetDir.exists()) targetDir.mkdirs()
 
             val movedFiles = mutableListOf<String>()
@@ -526,5 +520,110 @@ class PhotoRepositoryImpl @Inject constructor(
             onSuccess = { AppResult.Success(Unit) },
             onFailure = { AppResult.Error(com.pocketshrink.app.core.common.result.AppException.GeneralException(it)) }
         )
+    }
+
+    /**
+     * Pictures, DCIM, Download 3대 공용 디렉토리 및 모든 서브폴더를 전수 스캔하여 빈 폴더 및 디렉토리 구조 보존
+     */
+    private fun scanPhysicalFolders(scannedFolders: MutableList<Folder>) {
+        val rootDirs = listOf(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        )
+        val extStorage = Environment.getExternalStorageDirectory()
+
+        for (rootDir in rootDirs) {
+            if (!rootDir.exists() || !rootDir.isDirectory) continue
+
+            // 1단계: 루트 디렉토리 자체에 직접 이미지가 있는 경우에만 추가
+            val rootRelPath = rootDir.relativeToOrNull(extStorage)?.path ?: rootDir.name
+            val hasDirectImages = rootDir.listFiles()?.any { 
+                !it.isDirectory && it.extension.lowercase() in listOf("jpg", "jpeg", "png", "webp", "gif")
+            } == true
+            if (hasDirectImages && scannedFolders.none { it.bucketName.equals(rootDir.name, ignoreCase = true) || it.relativePath.equals(rootRelPath, ignoreCase = true) }) {
+                val rootBucketId = "media_${Math.abs(rootDir.absolutePath.hashCode())}"
+                scannedFolders.add(
+                    Folder(
+                        bucketId = rootBucketId,
+                        bucketName = rootDir.name,
+                        relativePath = rootRelPath,
+                        photoCount = 0,
+                        totalSizeBytes = 0L,
+                        coverPhotoUri = null
+                    )
+                )
+            }
+
+            // 2단계: 하위 폴더들 (예: Pictures/1, DCIM/Camera, Download/Telegram 등)
+            rootDir.listFiles()?.filter { it.isDirectory }?.forEach { subDir ->
+                val subRelPath = subDir.relativeToOrNull(extStorage)?.path ?: "${rootDir.name}/${subDir.name}"
+                val exists = scannedFolders.any { 
+                    it.bucketName.equals(subDir.name, ignoreCase = true) || 
+                    it.relativePath.equals(subRelPath, ignoreCase = true) ||
+                    it.relativePath.equals(subDir.absolutePath, ignoreCase = true)
+                }
+                if (!exists) {
+                    val bucketId = "media_${Math.abs(subDir.absolutePath.hashCode())}"
+                    scannedFolders.add(
+                        Folder(
+                            bucketId = bucketId,
+                            bucketName = subDir.name,
+                            relativePath = subRelPath,
+                            photoCount = 0,
+                            totalSizeBytes = 0L,
+                            coverPhotoUri = null
+                        )
+                    )
+                }
+
+                // 3단계: 하위의 하위 폴더들까지
+                subDir.listFiles()?.filter { it.isDirectory }?.forEach { deepDir ->
+                    val deepRelPath = deepDir.relativeToOrNull(extStorage)?.path ?: "${subRelPath}/${deepDir.name}"
+                    val deepExists = scannedFolders.any {
+                        it.bucketName.equals(deepDir.name, ignoreCase = true) ||
+                        it.relativePath.equals(deepRelPath, ignoreCase = true)
+                    }
+                    if (!deepExists) {
+                        val deepBucketId = "media_${Math.abs(deepDir.absolutePath.hashCode())}"
+                        scannedFolders.add(
+                            Folder(
+                                bucketId = deepBucketId,
+                                bucketName = deepDir.name,
+                                relativePath = deepRelPath,
+                                photoCount = 0,
+                                totalSizeBytes = 0L,
+                                coverPhotoUri = null
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * 폴더명과 상대경로를 바탕으로 실제 디스크 상의 물리 폴더 File 객체 탐색
+     */
+    private fun findPhysicalFolder(folderName: String, relativePath: String): File? {
+        val extStorage = Environment.getExternalStorageDirectory()
+        if (relativePath.isNotBlank()) {
+            val f = File(extStorage, relativePath)
+            if (f.exists() && f.isDirectory) return f
+            val direct = File(relativePath)
+            if (direct.exists() && direct.isDirectory) return direct
+        }
+        val candidateRoots = listOf(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        )
+        for (root in candidateRoots) {
+            val directSub = File(root, folderName)
+            if (directSub.exists() && directSub.isDirectory) return directSub
+            val found = root.listFiles()?.filter { it.isDirectory }?.firstOrNull { it.name.equals(folderName, ignoreCase = true) }
+            if (found != null) return found
+        }
+        return null
     }
 }

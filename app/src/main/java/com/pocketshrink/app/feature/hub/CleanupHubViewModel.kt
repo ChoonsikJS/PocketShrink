@@ -40,6 +40,13 @@ data class MonthlyPhotoGroup(
     }
 }
 
+private data class HubCombinedData(
+    val allPhotos: List<Photo>,
+    val activePhotos: List<Photo>,
+    val folders: List<Folder>,
+    val favorites: List<Photo>
+)
+
 data class CleanupHubUiState(
     val selectedTab: CleanupHubTab = CleanupHubTab.RECENT,
     val totalActivePhotosCount: Int = 0,
@@ -51,6 +58,8 @@ data class CleanupHubUiState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false
 ) : UiState {
+    val allFolders: List<Folder> get() = systemAlbums + customFolders
+
     val formattedTotalSize: String get() {
         return when {
             totalActivePhotosSizeBytes < 1024 -> "$totalActivePhotosSizeBytes B"
@@ -69,6 +78,9 @@ sealed interface CleanupHubUiEvent : UiEvent {
     data class StartFolderCleanup(val bucketId: String, val folderName: String) : CleanupHubUiEvent
     data class DeleteFolder(val bucketId: String, val folderName: String) : CleanupHubUiEvent
     data class OpenFolderDetail(val bucketId: String, val folderName: String) : CleanupHubUiEvent
+    data class MovePhoto(val photo: Photo, val targetFolder: Folder) : CleanupHubUiEvent
+    data class DeletePhoto(val photo: Photo) : CleanupHubUiEvent
+    data class CopyPhoto(val photo: Photo) : CleanupHubUiEvent
 }
 
 sealed interface CleanupHubUiSideEffect : UiSideEffect {
@@ -81,7 +93,9 @@ sealed interface CleanupHubUiSideEffect : UiSideEffect {
 
 @HiltViewModel
 class CleanupHubViewModel @Inject constructor(
-    private val photoRepository: PhotoRepository
+    private val photoRepository: PhotoRepository,
+    private val clipboardHelper: com.pocketshrink.app.core.util.ClipboardHelper,
+    private val settingsRepository: com.pocketshrink.app.domain.repository.SettingsRepository
 ) : BaseViewModel<CleanupHubUiState, CleanupHubUiEvent, CleanupHubUiSideEffect>(
     initialState = CleanupHubUiState()
 ) {
@@ -96,21 +110,56 @@ class CleanupHubViewModel @Inject constructor(
             runCatching { photoRepository.syncMediaStore() }
 
             combine(
+                photoRepository.getAllPhotos(),
                 photoRepository.getAllActivePhotos(),
-                photoRepository.getAllFolders()
-            ) { photos, folders ->
-                Pair(photos, folders)
-            }.collect { (photos, folders) ->
-                val totalBytes = photos.sumOf { it.sizeBytes }
+                photoRepository.getAllFolders(),
+                photoRepository.getFavoritePhotos(),
+                settingsRepository.showHiddenFolders
+            ) { allPhotos, activePhotos, folders, favorites, showHidden ->
+                val visibleFolders = if (showHidden) {
+                    folders
+                } else {
+                    folders.filterNot { folder ->
+                        folder.bucketName.startsWith(".") || folder.relativePath.split("/").any { it.startsWith(".") && it.length > 1 }
+                    }
+                }
+                val visiblePhotos = if (showHidden) {
+                    allPhotos
+                } else {
+                    allPhotos.filterNot { photo ->
+                        photo.bucketName.startsWith(".") || photo.filePath.split("/").any { it.startsWith(".") && it.length > 1 }
+                    }
+                }
+                val visibleActivePhotos = if (showHidden) {
+                    activePhotos
+                } else {
+                    activePhotos.filterNot { photo ->
+                        photo.bucketName.startsWith(".") || photo.filePath.split("/").any { it.startsWith(".") && it.length > 1 }
+                    }
+                }
+                val visibleFavorites = if (showHidden) {
+                    favorites
+                } else {
+                    favorites.filterNot { photo ->
+                        photo.bucketName.startsWith(".") || photo.filePath.split("/").any { it.startsWith(".") && it.length > 1 }
+                    }
+                }
+                HubCombinedData(visiblePhotos, visibleActivePhotos, visibleFolders, visibleFavorites)
+            }.collect { data ->
+                val (allPhotos, activePhotos, folders, favorites) = data
 
-                // 1. 최근 사진 (최신순 30장)
-                val recent = photos.take(30)
+                // 기기 내 모든 폴더/앨범 포함 전체 사진 수 및 총 바이트 크기 실측
+                val totalCount = allPhotos.size
+                val totalBytes = allPhotos.sumOf { it.sizeBytes }
+
+                // 1. 최근 사진 (정리용 최신순 30장)
+                val recent = activePhotos.take(30)
 
                 // 2. 월별 그룹화 (dateTakenEpochMs 기준 yyyy-MM)
                 val monthKeyFormat = SimpleDateFormat("yyyy-MM", Locale.getDefault())
                 val monthDisplayFormat = SimpleDateFormat("yyyy년 M월", Locale.KOREAN)
 
-                val monthly = photos
+                val monthly = activePhotos
                     .groupBy { photo ->
                         monthKeyFormat.format(Date(photo.dateTakenEpochMs))
                     }
@@ -127,13 +176,26 @@ class CleanupHubViewModel @Inject constructor(
                     }
                     .sortedByDescending { it.yearMonthKey }
 
-                // 3. 앨범 (기본 사진첩: Camera, Screenshots, DCIM, Pictures 등) vs 기타 폴더 (사용자 생성: 1, 2, 3...)
-                val system = folders.filter { isSystemAlbum(it) }
-                val custom = folders.filter { !isSystemAlbum(it) }
+                // 3. 앨범 (기본 사진첩: 즐겨찾기, DCIM 내 모든 폴더, 카메라, 스크린샷 등) vs 기타 폴더 (사용자 생성: 1, 2, 3...)
+                val favoriteFolder = if (favorites.isNotEmpty()) {
+                    Folder(
+                        bucketId = "favorites_virtual",
+                        bucketName = "⭐ 즐겨찾는 사진",
+                        relativePath = "DCIM/Favorites",
+                        photoCount = favorites.size,
+                        totalSizeBytes = favorites.sumOf { it.sizeBytes },
+                        coverPhotoUri = favorites.first().uri.toString()
+                    )
+                } else null
+
+                val system = (listOfNotNull(favoriteFolder) + folders.filter { isSystemAlbum(it) && it.bucketId != "favorites_virtual" })
+                    .sortedWith(compareByDescending<Folder> { it.bucketId == "favorites_virtual" }.thenByDescending { it.photoCount })
+                val custom = folders.filter { !isSystemAlbum(it) && it.bucketId != "favorites_virtual" }
+                    .sortedByDescending { it.photoCount }
 
                 setState {
                     copy(
-                        totalActivePhotosCount = photos.size,
+                        totalActivePhotosCount = totalCount,
                         totalActivePhotosSizeBytes = totalBytes,
                         recentPhotos = recent,
                         monthlyGroups = monthly,
@@ -148,10 +210,31 @@ class CleanupHubViewModel @Inject constructor(
     }
 
     private fun isSystemAlbum(folder: Folder): Boolean {
-        val name = folder.name.lowercase()
-        val path = folder.relativePath.lowercase()
-        return name in listOf("camera", "dcim", "pictures", "screenshots", "screenshot", "스크린샷", "download", "다운로드") ||
-                path.contains("dcim/camera") || path.contains("screenshots") || path.endsWith("pictures")
+        val name = folder.name.lowercase().trim()
+        val path = folder.relativePath.lowercase().replace('\\', '/').trim()
+
+        // DCIM 폴더 및 DCIM 내부의 모든 폴더는 기본 사진첩 앨범으로 분류
+        val isUnderDcim = path.startsWith("dcim") ||
+                path.contains("/dcim") ||
+                path.contains("dcim/") ||
+                name == "dcim"
+
+        // 기본 시스템 앨범 명칭 (카메라, 스크린샷, 픽쳐스, 다운로드 등)
+        val isKnownSystemName = name in listOf(
+            "camera", "카메라",
+            "dcim",
+            "pictures", "사진",
+            "screenshots", "screenshot", "스크린샷",
+            "download", "downloads", "다운로드",
+            "favorites", "favorite", "즐겨찾기", "즐겨찾는 항목"
+        )
+
+        // 시스템 표준 경로 패턴
+        val isKnownSystemPath = path.contains("dcim") ||
+                path.endsWith("/pictures") || path == "pictures" ||
+                path.contains("screenshots") || path.contains("스크린샷")
+
+        return isUnderDcim || isKnownSystemName || isKnownSystemPath
     }
 
     override fun onEvent(event: CleanupHubUiEvent) {
@@ -207,6 +290,48 @@ class CleanupHubViewModel @Inject constructor(
 
             is CleanupHubUiEvent.OpenFolderDetail -> {
                 emitSideEffect(CleanupHubUiSideEffect.NavigateToFolderDetail(event.bucketId, event.folderName))
+            }
+
+            is CleanupHubUiEvent.MovePhoto -> {
+                viewModelScope.launch {
+                    when (val res = photoRepository.movePhotoToBucket(event.photo.id, event.targetFolder.bucketId, event.targetFolder.name)) {
+                        is com.pocketshrink.app.core.common.result.AppResult.Success -> {
+                            emitSideEffect(CleanupHubUiSideEffect.ShowToast("'${event.targetFolder.name}' 폴더로 이동되었습니다."))
+                        }
+                        is com.pocketshrink.app.core.common.result.AppResult.Error -> {
+                            emitSideEffect(CleanupHubUiSideEffect.ShowToast("폴더 이동 실패: ${res.exception.message}"))
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+
+            is CleanupHubUiEvent.DeletePhoto -> {
+                viewModelScope.launch {
+                    when (val res = photoRepository.setTrashPending(listOf(event.photo.id), true)) {
+                        is com.pocketshrink.app.core.common.result.AppResult.Success -> {
+                            emitSideEffect(CleanupHubUiSideEffect.ShowToast("사진이 삭제되었습니다."))
+                        }
+                        is com.pocketshrink.app.core.common.result.AppResult.Error -> {
+                            emitSideEffect(CleanupHubUiSideEffect.ShowToast("삭제 실패: ${res.exception.message}"))
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+
+            is CleanupHubUiEvent.CopyPhoto -> {
+                viewModelScope.launch {
+                    when (val res = clipboardHelper.copyPhotoToClipboard(event.photo)) {
+                        is com.pocketshrink.app.core.common.result.AppResult.Success -> {
+                            emitSideEffect(CleanupHubUiSideEffect.ShowToast("클립보드에 복사되었습니다. 카카오톡이나 메모장에 붙여넣으세요"))
+                        }
+                        is com.pocketshrink.app.core.common.result.AppResult.Error -> {
+                            emitSideEffect(CleanupHubUiSideEffect.ShowToast("클립보드 복사 실패: ${res.exception.message}"))
+                        }
+                        else -> Unit
+                    }
+                }
             }
         }
     }

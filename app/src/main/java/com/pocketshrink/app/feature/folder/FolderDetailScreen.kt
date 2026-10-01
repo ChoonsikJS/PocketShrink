@@ -89,7 +89,7 @@ fun FolderDetailScreen(
 ) {
     val haptic = LocalHapticFeedback.current
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
-    var viewingPhoto by remember { mutableStateOf<Photo?>(null) }
+    var viewingPhotoIndex by remember { mutableStateOf<Int?>(null) }
 
     Scaffold(
         topBar = {
@@ -256,7 +256,8 @@ fun FolderDetailScreen(
                                                     if (uiState.isSelectionMode) {
                                                         onEvent(FolderDetailUiEvent.TogglePhotoSelection(photo.id))
                                                     } else {
-                                                        viewingPhoto = photo
+                                                        val idx = uiState.photos.indexOf(photo).coerceAtLeast(0)
+                                                        viewingPhotoIndex = idx
                                                     }
                                                 },
                                                 onLongClick = {
@@ -433,14 +434,23 @@ fun FolderDetailScreen(
             )
         }
 
-        // 7. 기본 사진 뷰어 다이얼로그 (전체화면)
-        if (viewingPhoto != null) {
-            val photo = viewingPhoto!!
+        // 7. 기본 사진 뷰어 다이얼로그 (전체화면 캐러셀)
+        if (viewingPhotoIndex != null && uiState.photos.isNotEmpty()) {
+            val initialIdx = viewingPhotoIndex!!.coerceIn(0, uiState.photos.size - 1)
             com.pocketshrink.app.feature.common.FullScreenPhotoViewerDialog(
-                title = photo.fileName,
-                subtitle = "${photo.formattedSize}  ·  ${photo.width}x${photo.height}",
-                imageUri = photo.uri,
-                onDismissRequest = { viewingPhoto = null }
+                photos = uiState.photos,
+                initialIndex = initialIdx,
+                availableFolders = uiState.folders,
+                onMovePhoto = { photo, targetFolder ->
+                    onEvent(FolderDetailUiEvent.MovePhoto(photo, targetFolder))
+                },
+                onDeletePhoto = { photo ->
+                    onEvent(FolderDetailUiEvent.DeletePhoto(photo))
+                },
+                onCopyPhoto = { photo ->
+                    onEvent(FolderDetailUiEvent.CopyPhoto(photo))
+                },
+                onDismissRequest = { viewingPhotoIndex = null }
             )
         }
     }

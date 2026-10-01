@@ -61,6 +61,12 @@ import com.pocketshrink.app.feature.swipe.SwipeCleanupScreen
 import com.pocketshrink.app.feature.swipe.SwipeUiSideEffect
 import com.pocketshrink.app.feature.swipe.SwipeViewModel
 
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Settings
+import com.pocketshrink.app.feature.settings.SettingsScreen
+import com.pocketshrink.app.feature.settings.SettingsUiSideEffect
+import com.pocketshrink.app.feature.settings.SettingsViewModel
+
 sealed class Screen(
     val route: String,
     val title: String,
@@ -89,6 +95,14 @@ sealed class Screen(
         title = "스크린샷 정리",
         selectedIcon = Icons.Filled.Screenshot,
         unselectedIcon = Icons.Outlined.Screenshot
+    )
+
+    // 4. 설정
+    data object Settings : Screen(
+        route = "settings",
+        title = "설정",
+        selectedIcon = Icons.Filled.Settings,
+        unselectedIcon = Icons.Outlined.Settings
     )
 
     // 전체 사진 스와이프 정리 (허브에서 최근 사진 정리 클릭 시)
@@ -141,12 +155,19 @@ sealed class Screen(
     )
 }
 
-// 개편된 하단 탭 메뉴: [정리하기] - [앨범] - [스크린샷 정리]
+// 개편된 하단 탭 메뉴: [정리하기] - [앨범] - [스크린샷 정리] - [설정]
 val bottomNavItems = listOf(
     Screen.CleanupHub,
     Screen.FolderOrganizer,
-    Screen.SwipeScreenshots
+    Screen.SwipeScreenshots,
+    Screen.Settings
 )
+
+fun NavHostController.safePopBackStack() {
+    if (currentBackStackEntry?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) == true) {
+        popBackStack()
+    }
+}
 
 /**
  * PocketShrink 메인 Navigation Host
@@ -314,7 +335,7 @@ fun PocketShrinkNavHost(
                     viewModel.sideEffect.collect { effect ->
                         when (effect) {
                             is SwipeUiSideEffect.NavigateBack -> {
-                                navController.popBackStack()
+                                navController.safePopBackStack()
                             }
                             is SwipeUiSideEffect.ShowToast -> {
                                 Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
@@ -342,7 +363,7 @@ fun PocketShrinkNavHost(
                     viewModel.sideEffect.collect { effect ->
                         when (effect) {
                             is SwipeUiSideEffect.NavigateBack -> {
-                                navController.popBackStack()
+                                navController.safePopBackStack()
                             }
                             is SwipeUiSideEffect.ShowToast -> {
                                 Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
@@ -448,7 +469,7 @@ fun PocketShrinkNavHost(
                     viewModel.sideEffect.collect { effect ->
                         when (effect) {
                             is SwipeUiSideEffect.NavigateBack -> {
-                                navController.popBackStack()
+                                navController.safePopBackStack()
                             }
                             is SwipeUiSideEffect.ShowToast -> {
                                 Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
@@ -487,7 +508,7 @@ fun PocketShrinkNavHost(
                     viewModel.sideEffect.collect { effect ->
                         when (effect) {
                             is SwipeUiSideEffect.NavigateBack -> {
-                                navController.popBackStack()
+                                navController.safePopBackStack()
                             }
                             is SwipeUiSideEffect.ShowToast -> {
                                 Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
@@ -531,6 +552,7 @@ fun PocketShrinkNavHost(
                 ArchiveListScreen(
                     archives = uiState.archives,
                     totalSavedBytes = uiState.archives.sumOf { (it.originalTotalSizeBytes - it.compressedSizeBytes).coerceAtLeast(0L) },
+                    folders = uiState.folders,
                     onArchiveClick = { archive ->
                         navController.navigate(Screen.ZipViewer.createRoute(archive.archiveId))
                     },
@@ -538,6 +560,27 @@ fun PocketShrinkNavHost(
                     onRestoreArchive = { archive, customName ->
                         viewModel.restoreArchive(archive, customName)
                     }
+                )
+            }
+
+            // 9. 설정 화면
+            composable(Screen.Settings.route) {
+                val viewModel: SettingsViewModel = hiltViewModel()
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(viewModel) {
+                    viewModel.sideEffect.collect { effect ->
+                        when (effect) {
+                            is SettingsUiSideEffect.ShowToast -> {
+                                Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                }
+
+                SettingsScreen(
+                    uiState = uiState,
+                    onEvent = viewModel::onEvent
                 )
             }
         }

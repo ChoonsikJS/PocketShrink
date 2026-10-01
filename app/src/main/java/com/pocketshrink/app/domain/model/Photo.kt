@@ -22,7 +22,8 @@ data class Photo(
     val isTrashPending: Boolean = false,
     val isArchived: Boolean = false,
     val archiveId: String? = null,
-    val isKept: Boolean = false
+    val isKept: Boolean = false,
+    val isFavorite: Boolean = false
 ) {
     val formattedSize: String
         get() = when {

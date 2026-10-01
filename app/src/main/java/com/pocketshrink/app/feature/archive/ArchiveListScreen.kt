@@ -25,15 +25,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pocketshrink.app.domain.model.Archive
+import com.pocketshrink.app.domain.model.Folder
 import com.pocketshrink.app.ui.theme.ActionButtonShape
 import com.pocketshrink.app.ui.theme.CleanMint
 import com.pocketshrink.app.ui.theme.DeepAmethyst
+import com.pocketshrink.app.ui.theme.OceanBlue
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ArchiveListScreen(
     archives: List<Archive>,
     totalSavedBytes: Long,
+    folders: List<Folder> = emptyList(),
     onArchiveClick: (Archive) -> Unit,
     onNavigateBack: () -> Unit,
     onRestoreArchive: ((Archive, String?) -> Unit)? = null,
@@ -41,6 +44,7 @@ fun ArchiveListScreen(
 ) {
     var selectedRestoreArchive by remember { mutableStateOf<Archive?>(null) }
     var isCustomFolderDialogOpen by remember { mutableStateOf(false) }
+    var isExistingFolderPickerOpen by remember { mutableStateOf(false) }
     var customFolderName by remember { mutableStateOf("") }
 
     val formattedSaved = remember(totalSavedBytes) {
@@ -221,7 +225,7 @@ fun ArchiveListScreen(
     }
 
     // 백업 아카이브 압축 풀기 분기 다이얼로그 (기존 폴더 vs 새 폴더)
-    if (selectedRestoreArchive != null && !isCustomFolderDialogOpen) {
+    if (selectedRestoreArchive != null && !isCustomFolderDialogOpen && !isExistingFolderPickerOpen) {
         val target = selectedRestoreArchive!!
         AlertDialog(
             onDismissRequest = { selectedRestoreArchive = null },
@@ -241,11 +245,7 @@ fun ArchiveListScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val toRestore = selectedRestoreArchive
-                        selectedRestoreArchive = null
-                        if (toRestore != null) {
-                            onRestoreArchive?.invoke(toRestore, null)
-                        }
+                        isExistingFolderPickerOpen = true
                     }
                 ) {
                     Text("기존 폴더에 풀기")
@@ -258,6 +258,111 @@ fun ArchiveListScreen(
                     }
                 ) {
                     Text("새 폴더(앨범)에 풀기")
+                }
+            }
+        )
+    }
+
+    // 🌟 기존 폴더(앨범) 선택 다이얼로그
+    if (isExistingFolderPickerOpen && selectedRestoreArchive != null) {
+        val target = selectedRestoreArchive!!
+        AlertDialog(
+            onDismissRequest = { isExistingFolderPickerOpen = false },
+            title = {
+                Text(
+                    text = "압축을 풀 앨범 선택",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                if (folders.isEmpty()) {
+                    Text(
+                        text = "현재 존재하는 폴더가 없습니다. 기본 폴더로 복원하시겠습니까?",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                } else {
+                    Column {
+                        Text(
+                            text = "사진을 복원할 앨범을 선택하세요:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 280.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(folders, key = { it.bucketId }) { folder ->
+                                Surface(
+                                    onClick = {
+                                        val toRestore = selectedRestoreArchive
+                                        isExistingFolderPickerOpen = false
+                                        selectedRestoreArchive = null
+                                        if (toRestore != null) {
+                                            onRestoreArchive?.invoke(toRestore, folder.bucketName)
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Folder,
+                                            contentDescription = null,
+                                            tint = OceanBlue,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = folder.bucketName,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${folder.photoCount}장",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (folders.isEmpty()) {
+                    Button(
+                        onClick = {
+                            val toRestore = selectedRestoreArchive
+                            isExistingFolderPickerOpen = false
+                            selectedRestoreArchive = null
+                            if (toRestore != null) {
+                                onRestoreArchive?.invoke(toRestore, null)
+                            }
+                        },
+                        shape = ActionButtonShape
+                    ) {
+                        Text("기본 복원")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { isExistingFolderPickerOpen = false }) {
+                    Text("취소")
                 }
             }
         )

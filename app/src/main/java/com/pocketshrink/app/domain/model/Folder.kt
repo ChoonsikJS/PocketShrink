@@ -14,7 +14,7 @@ data class Folder(
     val isPinned: Boolean = false,
     val lastUpdatedEpochMs: Long = System.currentTimeMillis()
 ) {
-    val name: String get() = bucketName
+    val name: String get() = bucketName.ifBlank { "기본 저장소" }
     val formattedSize: String get() = formattedTotalSize
 
     val formattedTotalSize: String

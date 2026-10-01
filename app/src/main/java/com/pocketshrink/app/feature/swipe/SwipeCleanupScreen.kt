@@ -1,6 +1,7 @@
 package com.pocketshrink.app.feature.swipe
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -54,6 +56,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -104,6 +107,16 @@ fun SwipeCleanupScreen(
     val haptic = LocalHapticFeedback.current
     var viewerPhoto by remember { mutableStateOf<Photo?>(null) }
 
+    // 시스템 뒤로가기 제스처 / 백버튼 안전 처리
+    BackHandler {
+        when {
+            viewerPhoto != null -> viewerPhoto = null
+            uiState.isReviewTrashSheetOpen -> onEvent(SwipeUiEvent.DismissReviewTrashSheet)
+            uiState.isFolderAssignSheetOpen -> onEvent(SwipeUiEvent.DismissFolderAssignSheet)
+            else -> onEvent(SwipeUiEvent.NavigateBack)
+        }
+    }
+
     Scaffold(
         topBar = {
             Column {
@@ -131,7 +144,13 @@ fun SwipeCleanupScreen(
                         }
                     },
                     navigationIcon = {
-                        Spacer(modifier = Modifier.width(48.dp))
+                        IconButton(onClick = { onEvent(SwipeUiEvent.NavigateBack) }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "뒤로가기",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     },
                     actions = {
                         if (uiState.trashedPhotos.isNotEmpty()) {
@@ -180,7 +199,7 @@ fun SwipeCleanupScreen(
                 onPhotoClick = { photo -> viewerPhoto = photo },
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = 120.dp, top = 16.dp)
+                    .padding(top = 8.dp, bottom = 100.dp)
             )
 
             // 2. 1-Tap Undo 플로팅 알약 바
@@ -389,6 +408,7 @@ private fun BatchTrashReviewBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val distinctTrashed = remember(trashedPhotos) { trashedPhotos.distinctBy { it.id } }
     val selectedPhotoIds = remember(distinctTrashed) { mutableStateListOf<Long>().apply { addAll(distinctTrashed.map { it.id }) } }
+    var showConfirmDialog by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -521,7 +541,7 @@ private fun BatchTrashReviewBottomSheet(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "안드로이드 시스템 휴지통으로 안전하게 이동됩니다.",
+                    text = "선택한 사진이 기기에서 완전히 삭제되며 저장 공간이 확보됩니다.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -529,9 +549,9 @@ private fun BatchTrashReviewBottomSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 메인 액션 버튼 (휴지통 이동)
+            // 메인 액션 버튼 (완전 삭제 확인 다이얼로그 호출)
             Button(
-                onClick = { onConfirmDelete(selectedPhotoIds.toList()) },
+                onClick = { showConfirmDialog = true },
                 enabled = selectedPhotoIds.isNotEmpty(),
                 shape = ActionButtonShape,
                 colors = ButtonDefaults.buttonColors(
@@ -545,7 +565,7 @@ private fun BatchTrashReviewBottomSheet(
                 Icon(imageVector = Icons.Default.Delete, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "${selectedPhotoIds.size}장 휴지통으로 이동 ($totalTrashedSize 즉시 확보)",
+                    text = "${selectedPhotoIds.size}장 완전 삭제 ($totalTrashedSize 즉시 확보)",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -553,6 +573,44 @@ private fun BatchTrashReviewBottomSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+
+    if (showConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showConfirmDialog = false },
+            title = {
+                Text(
+                    text = "🗑️ 사진 완전 삭제",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "선택한 ${selectedPhotoIds.size}장의 사진을 기기에서 완전히 삭제하시겠습니까?\n\n이 작업은 되돌릴 수 없으며 저장 공간이 즉시 확보됩니다.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showConfirmDialog = false
+                        onConfirmDelete(selectedPhotoIds.toList())
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = VividCoral,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("완전 삭제", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmDialog = false }) {
+                    Text("취소")
+                }
+            }
+        )
     }
 }
 

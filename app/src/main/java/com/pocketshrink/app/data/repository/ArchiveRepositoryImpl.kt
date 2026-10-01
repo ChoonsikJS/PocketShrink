@@ -34,7 +34,8 @@ import javax.inject.Singleton
 class ArchiveRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: AppDatabase,
-    private val zipEngine: ZipArchiveEngine
+    private val zipEngine: ZipArchiveEngine,
+    private val settingsRepository: com.pocketshrink.app.domain.repository.SettingsRepository
 ) : ArchiveRepository {
 
     override fun getAllArchives(): Flow<List<Archive>> {
@@ -120,11 +121,18 @@ class ArchiveRepositoryImpl @Inject constructor(
 
         val firstPhoto = targetPhotos.first()
         val folder = database.folderDao().getFolderById(bucketId)
-        val rawParent = if (firstPhoto.filePath.isNotEmpty()) File(firstPhoto.filePath).parent else null
-        val outputDir = when {
-            rawParent != null && rawParent != "/storage/emulated/0" && rawParent != "/sdcard" && rawParent != "/storage/emulated/0/" -> rawParent
-            folder?.relativePath?.takeIf { it.startsWith("/") && it != "/storage/emulated/0" && it != "/sdcard" } != null -> folder.relativePath
-            else -> "/storage/emulated/0/Pictures/${firstPhoto.bucketName.ifBlank { "Pictures" }}"
+        val rawParent = firstPhoto.filePath?.let { File(it).parent }
+        val isDedicated = settingsRepository.archiveLocationMode.value == com.pocketshrink.app.domain.repository.ArchiveLocationMode.DEDICATED_FOLDER
+        val outputDir = if (isDedicated) {
+            val dedicated = File(Environment.getExternalStorageDirectory(), "PocketShrink/Archives")
+            if (!dedicated.exists()) dedicated.mkdirs()
+            dedicated.absolutePath
+        } else {
+            when {
+                rawParent != null && rawParent != "/storage/emulated/0" && rawParent != "/sdcard" && rawParent != "/storage/emulated/0/" -> rawParent
+                folder?.relativePath?.takeIf { it.startsWith("/") && it != "/storage/emulated/0" && it != "/sdcard" } != null -> folder.relativePath
+                else -> "/storage/emulated/0/Pictures/${firstPhoto.bucketName.ifBlank { "Pictures" }}"
+            }
         }
 
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())

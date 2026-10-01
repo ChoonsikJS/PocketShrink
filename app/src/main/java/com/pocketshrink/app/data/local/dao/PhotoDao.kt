@@ -14,6 +14,9 @@ interface PhotoDao {
     @Query("SELECT * FROM photos WHERE is_trash_pending = 0 AND is_archived = 0 AND is_kept = 0 ORDER BY date_taken_epoch_ms DESC")
     fun getAllActivePhotosFlow(): Flow<List<PhotoEntity>>
 
+    @Query("SELECT * FROM photos WHERE is_trash_pending = 0 AND is_archived = 0 ORDER BY date_taken_epoch_ms DESC")
+    fun getAllPhotosFlow(): Flow<List<PhotoEntity>>
+
     @Query("SELECT * FROM photos WHERE is_trash_pending = 0 AND is_archived = 0 AND is_kept = 0 AND date_taken_epoch_ms >= :startEpochMs AND date_taken_epoch_ms <= :endEpochMs ORDER BY date_taken_epoch_ms DESC")
     suspend fun getActivePhotosInDateRange(startEpochMs: Long, endEpochMs: Long): List<PhotoEntity>
 
@@ -37,6 +40,12 @@ interface PhotoDao {
 
     @Query("SELECT * FROM photos WHERE is_screenshot = 1 AND is_trash_pending = 0 AND is_archived = 0 AND is_kept = 0 ORDER BY date_taken_epoch_ms DESC")
     fun getScreenshotsFlow(): Flow<List<PhotoEntity>>
+
+    @Query("SELECT * FROM photos WHERE is_favorite = 1 AND is_trash_pending = 0 AND is_archived = 0 ORDER BY date_taken_epoch_ms DESC")
+    fun getFavoritePhotosFlow(): Flow<List<PhotoEntity>>
+
+    @Query("SELECT * FROM photos WHERE is_favorite = 1 AND is_trash_pending = 0 AND is_archived = 0 ORDER BY date_taken_epoch_ms DESC LIMIT :limit")
+    suspend fun getRecentFavoritePhotos(limit: Int = 150): List<PhotoEntity>
 
     @Query("SELECT * FROM photos WHERE cluster_hash IS NOT NULL AND cluster_hash = :clusterHash")
     suspend fun getPhotosInCluster(clusterHash: String): List<PhotoEntity>

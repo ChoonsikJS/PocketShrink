@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -104,13 +105,30 @@ fun SwipeCardDeck(
     val horizontalThresholdPx = screenWidthPx * 0.35f
     val verticalThresholdPx = with(density) { -120.dp.toPx() }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
+        val deckMaxWidth = maxWidth
+        val deckMaxHeight = maxHeight
+
         if (photos.isEmpty()) {
             EmptyDeckPlaceholder()
         } else {
+            // 카드의 최대 크기 계산 (안전 뷰포트 내 완벽 바운딩)
+            // 가로: 가용 폭의 최대 88%
+            // 세로: 가용 높이의 최대 90% (상하단 여백 및 헤더/버튼 침범 방지)
+            val targetAspectRatio = 0.72f // 기준 종횡비 (약 3:4.16)
+            val maxAllowedW = deckMaxWidth * 0.88f
+            val maxAllowedH = deckMaxHeight * 0.90f
+
+            // 가용 영역 안에서 종횡비를 유지하며 쏙 들어가는 카드 치수 결정
+            val (cardWidth, cardHeight) = if (maxAllowedW / targetAspectRatio <= maxAllowedH) {
+                maxAllowedW to (maxAllowedW / targetAspectRatio)
+            } else {
+                (maxAllowedH * targetAspectRatio) to maxAllowedH
+            }
+
             // 최대 3장만 스택에 유지 (Z-Index 순서상 역순으로 렌더링: 2 -> 1 -> 0)
             val visibleCards = photos.take(3)
             val topPhoto = visibleCards.first()
@@ -136,10 +154,11 @@ fun SwipeCardDeck(
                     (0.94f - (cardIndex - 1) * 0.06f) + (0.06f * dragProgress)
                 }
 
+                // 뒤쪽 카드가 하단 버튼으로 내려가지 않도록 살짝 위쪽(-6dp)으로 스택
                 val translateY = if (isTopCard) {
                     offsetY.value
                 } else {
-                    with(density) { ((cardIndex * 16).dp.toPx() * (1f - dragProgress)) }
+                    with(density) { ((-cardIndex * 6).dp.toPx() * (1f - dragProgress)) }
                 }
 
                 val rotation = if (isTopCard) {
@@ -159,10 +178,10 @@ fun SwipeCardDeck(
                 Card(
                     shape = SwipeCardShape,
                     elevation = CardDefaults.cardElevation(defaultElevation = elevation),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF141416)),
                     modifier = Modifier
-                        .fillMaxWidth(0.88f)
-                        .aspectRatio(0.72f)
+                        .width(cardWidth)
+                        .height(cardHeight)
                         .graphicsLayer {
                             translationX = if (isTopCard) offsetX.value else 0f
                             this.translationY = translateY
@@ -282,12 +301,16 @@ private fun PhotoCardContent(
     onPhotoClick: ((Photo) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    Box(modifier = modifier.fillMaxSize()) {
-        // 1. 미디어 이미지
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFF141416))
+    ) {
+        // 1. 미디어 이미지 (원본 비율 유지 및 잘림 완전 방지)
         AsyncImage(
             model = photo.uri,
             contentDescription = photo.fileName,
-            contentScale = ContentScale.Crop,
+            contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -297,15 +320,15 @@ private fun PhotoCardContent(
                 onClick = { onPhotoClick(photo) },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(12.dp)
-                    .size(40.dp)
-                    .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                    .padding(10.dp)
+                    .size(36.dp)
+                    .background(Color.Black.copy(alpha = 0.55f), CircleShape)
             ) {
                 Icon(
                     imageVector = Icons.Default.Fullscreen,
                     contentDescription = "전체화면 보기",
                     tint = Color.White,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -346,17 +369,17 @@ private fun CardMetadataBar(
                 Brush.verticalGradient(
                     colors = listOf(
                         Color.Transparent,
-                        Color(0x99000000),
-                        Color(0xE6000000)
+                        Color(0xB3000000),
+                        Color(0xF2000000)
                     )
                 )
             )
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Column {
             Text(
                 text = photo.fileName,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 color = Color.White,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,

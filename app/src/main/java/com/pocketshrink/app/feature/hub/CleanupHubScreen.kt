@@ -88,6 +88,7 @@ fun CleanupHubScreen(
     modifier: Modifier = Modifier
 ) {
     var folderToDelete by remember { mutableStateOf<Folder?>(null) }
+    var previewPhotoIndex by remember { mutableStateOf<Int?>(null) }
 
     if (folderToDelete != null) {
         val folder = folderToDelete!!
@@ -207,7 +208,8 @@ fun CleanupHubScreen(
                         RecentPhotosTabContent(
                             photos = uiState.recentPhotos,
                             totalCount = uiState.totalActivePhotosCount,
-                            onStartCleanup = { onEvent(CleanupHubUiEvent.StartRecentCleanup) }
+                            onStartCleanup = { onEvent(CleanupHubUiEvent.StartRecentCleanup) },
+                            onPhotoClick = { idx -> previewPhotoIndex = idx }
                         )
                     }
                     CleanupHubTab.MONTHLY -> {
@@ -237,7 +239,7 @@ fun CleanupHubScreen(
                     CleanupHubTab.OTHER_FOLDERS -> {
                         FolderGridTabContent(
                             folders = uiState.customFolders,
-                            emptyMessage = "기타 폴더가 없습니다.",
+                            emptyMessage = "기타 사진 폴더가 없습니다.",
                             onFolderClick = { folder ->
                                 onEvent(CleanupHubUiEvent.OpenFolderDetail(folder.bucketId, folder.name))
                             },
@@ -254,6 +256,29 @@ fun CleanupHubScreen(
             }
         }
     }
+
+    if (previewPhotoIndex != null) {
+        if (uiState.recentPhotos.isEmpty()) {
+            previewPhotoIndex = null
+        } else {
+            val initialIdx = previewPhotoIndex!!.coerceIn(0, uiState.recentPhotos.size - 1)
+            com.pocketshrink.app.feature.common.FullScreenPhotoViewerDialog(
+                photos = uiState.recentPhotos,
+                initialIndex = initialIdx,
+                availableFolders = uiState.allFolders,
+                onMovePhoto = { photo, targetFolder ->
+                    onEvent(CleanupHubUiEvent.MovePhoto(photo, targetFolder))
+                },
+                onDeletePhoto = { photo ->
+                    onEvent(CleanupHubUiEvent.DeletePhoto(photo))
+                },
+                onCopyPhoto = { photo ->
+                    onEvent(CleanupHubUiEvent.CopyPhoto(photo))
+                },
+                onDismissRequest = { previewPhotoIndex = null }
+            )
+        }
+    }
 }
 
 /**
@@ -263,7 +288,8 @@ fun CleanupHubScreen(
 private fun RecentPhotosTabContent(
     photos: List<Photo>,
     totalCount: Int,
-    onStartCleanup: () -> Unit
+    onStartCleanup: () -> Unit,
+    onPhotoClick: (Int) -> Unit = {}
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -367,11 +393,13 @@ private fun RecentPhotosTabContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 rowPhotos.forEach { photo ->
+                    val photoIndex = photos.indexOf(photo).coerceAtLeast(0)
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .aspectRatio(1f)
                             .clip(RoundedCornerShape(10.dp))
+                            .clickable { onPhotoClick(photoIndex) }
                     ) {
                         AsyncImage(
                             model = photo.uri,
@@ -509,27 +537,27 @@ private fun FolderGridTabContent(
         }
     } else {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Fixed(3),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(folders, key = { it.bucketId }) { folder ->
                 Card(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onFolderClick(folder) }
                 ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
+                    Column(modifier = Modifier.padding(6.dp)) {
                         // 커버 이미지
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .aspectRatio(1.1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                             contentAlignment = Alignment.Center
                         ) {
@@ -545,30 +573,30 @@ private fun FolderGridTabContent(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = "빈 폴더",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
 
                         Text(
                             text = folder.name,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
 
                         Text(
-                            text = "${folder.photoCount}장 · ${folder.formattedSize}",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "${folder.photoCount}장",
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
 
                         FilledTonalButton(
                             onClick = { onStartCleanup(folder) },
@@ -577,12 +605,12 @@ private fun FolderGridTabContent(
                                 containerColor = DeepAmethyst.copy(alpha = 0.12f),
                                 contentColor = DeepAmethyst
                             ),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(36.dp)
+                                .height(28.dp)
                         ) {
-                            Text("정리하기", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("정리", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

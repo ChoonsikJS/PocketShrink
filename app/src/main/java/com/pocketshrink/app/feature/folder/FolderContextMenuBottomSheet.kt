@@ -149,14 +149,13 @@ fun FolderContextMenuBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             // 1. 스와이프
             FolderMenuItem(
                 icon = Icons.Default.Style,
                 iconTint = OceanBlue,
                 title = "스와이프 정리",
-                description = "이 폴더 안의 사진만 틴더식 카드로 정리",
                 onClick = {
                     onDismiss()
                     onSwipeCleanup(folder)
@@ -168,7 +167,6 @@ fun FolderContextMenuBottomSheet(
                 icon = Icons.Default.FolderZip,
                 iconTint = CleanMint,
                 title = "폴더 압축 (.zip)",
-                description = "사진들을 압축 파일로 변환하여 기기 용량 절감",
                 onClick = {
                     onDismiss()
                     onCompressFolder(folder)
@@ -180,7 +178,6 @@ fun FolderContextMenuBottomSheet(
                 icon = Icons.AutoMirrored.Filled.DriveFileMove,
                 iconTint = DeepAmethyst,
                 title = "폴더 이동",
-                description = "다른 폴더 안으로 이동하거나 사진들을 병합",
                 onClick = {
                     showTargetFolderPicker = true
                 }
@@ -191,7 +188,6 @@ fun FolderContextMenuBottomSheet(
                 icon = Icons.Default.Info,
                 iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
                 title = "상세 정보",
-                description = "저장 경로, 사진 수, 총 용량 확인",
                 onClick = {
                     showDetailsDialog = true
                 }
@@ -202,14 +198,13 @@ fun FolderContextMenuBottomSheet(
                 icon = Icons.Default.Delete,
                 iconTint = VividCoral,
                 title = "폴더 삭제",
-                description = "폴더와 내부 모든 사진을 완전히 삭제",
                 isDestructive = true,
                 onClick = {
                     showDeleteConfirmDialog = true
                 }
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(14.dp))
         }
     }
 
@@ -469,59 +464,52 @@ private fun FolderMenuItem(
     icon: ImageVector,
     iconTint: Color,
     title: String,
-    description: String,
     isDestructive: Boolean = false,
     onClick: () -> Unit
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         color = Color.Transparent,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 10.dp, horizontal = 4.dp),
+                .padding(vertical = 7.dp, horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(34.dp)
                     .clip(CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
                     shape = CircleShape,
                     color = iconTint.copy(alpha = 0.12f),
-                    modifier = Modifier.size(38.dp)
+                    modifier = Modifier.size(34.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
                             tint = iconTint,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isDestructive) VividCoral else MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isDestructive) VividCoral else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }

@@ -12,12 +12,14 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import com.pocketshrink.app.domain.repository.SettingsRepository
 import javax.inject.Inject
 
 @HiltViewModel
 class FolderOrganizerViewModel @Inject constructor(
     private val photoRepository: PhotoRepository,
-    private val archiveRepository: ArchiveRepository
+    private val archiveRepository: ArchiveRepository,
+    private val settingsRepository: SettingsRepository
 ) : BaseViewModel<FolderOrganizerUiState, FolderOrganizerUiEvent, FolderOrganizerUiSideEffect>(
     initialState = FolderOrganizerUiState(isLoading = true)
 ) {
@@ -30,9 +32,17 @@ class FolderOrganizerViewModel @Inject constructor(
         viewModelScope.launch {
             combine(
                 photoRepository.getAllFolders(),
-                archiveRepository.getAllArchives()
-            ) { folders, archives ->
-                Pair(folders, archives)
+                archiveRepository.getAllArchives(),
+                settingsRepository.showHiddenFolders
+            ) { folders, archives, showHidden ->
+                val visibleFolders = (if (showHidden) {
+                    folders
+                } else {
+                    folders.filterNot { folder ->
+                        folder.bucketName.startsWith(".") || folder.relativePath.split("/").any { it.startsWith(".") && it.length > 1 }
+                    }
+                }).sortedByDescending { it.photoCount }
+                Pair(visibleFolders, archives)
             }.collect { (folders, archives) ->
                 setState {
                     copy(

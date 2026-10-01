@@ -77,14 +77,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun checkRequiredStoragePermissions(): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (!Environment.isExternalStorageManager()) {
-                return false
-            }
-        }
         val permissions = getRequiredPermissions()
-        return permissions.any { permission ->
+        val hasMediaPermission = permissions.any { permission ->
             ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+        }
+
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            hasMediaPermission || Environment.isExternalStorageManager()
+        } else {
+            hasMediaPermission
         }
     }
 

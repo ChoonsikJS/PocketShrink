@@ -65,4 +65,10 @@ abstract class EngineModule {
     abstract fun bindArchiveRepository(
         impl: ArchiveRepositoryImpl
     ): ArchiveRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindSettingsRepository(
+        impl: com.pocketshrink.app.data.repository.SettingsRepositoryImpl
+    ): com.pocketshrink.app.domain.repository.SettingsRepository
 }

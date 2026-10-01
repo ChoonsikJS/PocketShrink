@@ -13,7 +13,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class SwipeViewModel @Inject constructor(
-    private val photoRepository: PhotoRepository
+    private val photoRepository: PhotoRepository,
+    private val settingsRepository: com.pocketshrink.app.domain.repository.SettingsRepository
 ) : BaseViewModel<SwipeUiState, SwipeUiEvent, SwipeUiSideEffect>(
     initialState = SwipeUiState(isLoading = true)
 ) {
@@ -65,66 +66,79 @@ class SwipeViewModel @Inject constructor(
 
     private fun loadPhotos() {
         viewModelScope.launch {
-            setState { copy(isLoading = true) }
-            runCatching { photoRepository.syncMediaStore() }
+            // 1. 즉각 UI 표출 (DB 캐시에서 우선 0.01초 고속 로드)
+            fetchAndApplyPhotos()
 
-            val allFolders = photoRepository.getAllFolders().firstOrNull() ?: emptyList()
-            val pendingTrashedIds = uiState.value.trashedPhotos.map { it.id }.toSet()
-            val pendingKeptIds = uiState.value.keptPhotos.map { it.id }.toSet()
-
-            val (rawPhotos, sessionTitle) = when {
-                currentBucketId != null -> {
-                    val bucketPhotos = runCatching {
-                        photoRepository.getRecentActivePhotosByBucket(currentBucketId!!, currentBucketName, 150)
-                    }.getOrDefault(emptyList())
-                    bucketPhotos to "${currentBucketName ?: "폴더"} 정리"
-                }
-                currentYearMonthKey != null -> {
-                    val monthPhotos = runCatching {
-                        val parts = currentYearMonthKey!!.split("-")
-                        val year = parts.getOrNull(0)?.toIntOrNull() ?: 2026
-                        val month = parts.getOrNull(1)?.toIntOrNull() ?: 1
-                        val cal = java.util.Calendar.getInstance().apply {
-                            clear()
-                            set(java.util.Calendar.YEAR, year)
-                            set(java.util.Calendar.MONTH, month - 1)
-                            set(java.util.Calendar.DAY_OF_MONTH, 1)
-                        }
-                        val startMs = cal.timeInMillis
-                        cal.set(java.util.Calendar.DAY_OF_MONTH, cal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH))
-                        cal.set(java.util.Calendar.HOUR_OF_DAY, 23)
-                        cal.set(java.util.Calendar.MINUTE, 59)
-                        cal.set(java.util.Calendar.SECOND, 59)
-                        cal.set(java.util.Calendar.MILLISECOND, 999)
-                        val endMs = cal.timeInMillis
-                        photoRepository.getActivePhotosInDateRange(startMs, endMs)
-                    }.getOrDefault(emptyList())
-                    monthPhotos to "${currentMonthTitle ?: currentYearMonthKey} 정리"
-                }
-                uiState.value.isScreenshotMode -> {
-                    val screenshots = photoRepository.getScreenshots().firstOrNull() ?: emptyList()
-                    screenshots to "스크린샷 정리"
-                }
-                else -> {
-                    val recent = runCatching { photoRepository.getRecentActivePhotos(150) }.getOrDefault(emptyList())
-                    recent to "전체 사진 정리"
-                }
+            // 2. 백그라운드 MediaStore 동기화 (비동기 병렬 실행)
+            launch(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { photoRepository.syncMediaStore() }
+                fetchAndApplyPhotos()
             }
+        }
+    }
 
-            val filteredPhotos = rawPhotos.filter { it.id !in pendingTrashedIds && it.id !in pendingKeptIds }
-            val currentProcessed = uiState.value.processedCount
-            val computedTotal = (currentProcessed + filteredPhotos.size).coerceAtLeast(filteredPhotos.size)
+    private suspend fun fetchAndApplyPhotos() {
+        val excludedBuckets = settingsRepository.excludedBucketIds.value
+        val allFolders = photoRepository.getAllFolders().firstOrNull() ?: emptyList()
+        val pendingTrashedIds = uiState.value.trashedPhotos.map { it.id }.toSet()
+        val pendingKeptIds = uiState.value.keptPhotos.map { it.id }.toSet()
 
-            setState {
-                copy(
-                    sessionTitle = sessionTitle,
-                    photos = filteredPhotos,
-                    folders = allFolders,
-                    totalCount = computedTotal,
-                    processedCount = currentProcessed,
-                    isLoading = false
-                )
+        val (rawPhotos, sessionTitle) = when {
+            currentBucketId != null -> {
+                val bucketPhotos = runCatching {
+                    photoRepository.getRecentActivePhotosByBucket(currentBucketId!!, currentBucketName, 150)
+                }.getOrDefault(emptyList())
+                bucketPhotos to "${currentBucketName ?: "폴더"} 정리"
             }
+            currentYearMonthKey != null -> {
+                val monthPhotos = runCatching {
+                    val parts = currentYearMonthKey!!.split("-")
+                    val year = parts.getOrNull(0)?.toIntOrNull() ?: 2026
+                    val month = parts.getOrNull(1)?.toIntOrNull() ?: 1
+                    val cal = java.util.Calendar.getInstance().apply {
+                        clear()
+                        set(java.util.Calendar.YEAR, year)
+                        set(java.util.Calendar.MONTH, month - 1)
+                        set(java.util.Calendar.DAY_OF_MONTH, 1)
+                    }
+                    val startMs = cal.timeInMillis
+                    cal.set(java.util.Calendar.DAY_OF_MONTH, cal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH))
+                    cal.set(java.util.Calendar.HOUR_OF_DAY, 23)
+                    cal.set(java.util.Calendar.MINUTE, 59)
+                    cal.set(java.util.Calendar.SECOND, 59)
+                    cal.set(java.util.Calendar.MILLISECOND, 999)
+                    val endMs = cal.timeInMillis
+                    photoRepository.getActivePhotosInDateRange(startMs, endMs)
+                }.getOrDefault(emptyList())
+                monthPhotos to "${currentMonthTitle ?: currentYearMonthKey} 정리"
+            }
+            uiState.value.isScreenshotMode -> {
+                val screenshots = photoRepository.getScreenshots().firstOrNull() ?: emptyList()
+                screenshots to "스크린샷 정리"
+            }
+            else -> {
+                val recent = runCatching { photoRepository.getRecentActivePhotos(150) }.getOrDefault(emptyList())
+                recent to "전체 사진 정리"
+            }
+        }
+
+        val filteredPhotos = rawPhotos.filter {
+            it.bucketId !in excludedBuckets &&
+            it.id !in pendingTrashedIds &&
+            it.id !in pendingKeptIds
+        }
+        val currentProcessed = uiState.value.processedCount
+        val computedTotal = (currentProcessed + filteredPhotos.size).coerceAtLeast(filteredPhotos.size)
+
+        setState {
+            copy(
+                sessionTitle = sessionTitle,
+                photos = filteredPhotos,
+                folders = allFolders,
+                totalCount = computedTotal,
+                processedCount = currentProcessed,
+                isLoading = false
+            )
         }
     }
 
@@ -236,13 +250,17 @@ class SwipeViewModel @Inject constructor(
             }
 
             is SwipeUiEvent.ConfirmBatchDelete -> {
-                setState { copy(isReviewTrashSheetOpen = false) }
+                val toDeleteIds = event.selectedPhotoIds.toSet()
+                val count = event.selectedPhotoIds.size
+                setState {
+                    copy(
+                        isReviewTrashSheetOpen = false,
+                        trashedPhotos = trashedPhotos.filterNot { it.id in toDeleteIds }
+                    )
+                }
                 viewModelScope.launch {
                     photoRepository.confirmDeletion(event.selectedPhotoIds)
-                    emitSideEffect(SwipeUiSideEffect.ShowToast("${event.selectedPhotoIds.size}장의 사진이 완전히 삭제되었습니다."))
-                    setState {
-                        copy(trashedPhotos = trashedPhotos.filterNot { it.id in event.selectedPhotoIds })
-                    }
+                    emitSideEffect(SwipeUiSideEffect.ShowToast("🗑️ ${count}장의 사진이 완전히 삭제되었습니다."))
                 }
             }
 

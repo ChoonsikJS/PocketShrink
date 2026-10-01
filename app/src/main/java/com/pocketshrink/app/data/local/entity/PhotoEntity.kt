@@ -15,7 +15,8 @@ import android.net.Uri
         Index(value = ["cluster_hash"]),
         Index(value = ["is_archived"]),
         Index(value = ["is_trash_pending"]),
-        Index(value = ["is_kept"])
+        Index(value = ["is_kept"]),
+        Index(value = ["is_favorite"])
     ]
 )
 data class PhotoEntity(
@@ -72,7 +73,10 @@ data class PhotoEntity(
     val archiveId: String? = null,
 
     @ColumnInfo(name = "is_kept", defaultValue = "0")
-    val isKept: Boolean = false
+    val isKept: Boolean = false,
+
+    @ColumnInfo(name = "is_favorite", defaultValue = "0")
+    val isFavorite: Boolean = false
 ) {
     fun toDomain(): Photo = Photo(
         id = mediaStoreId,
@@ -91,7 +95,8 @@ data class PhotoEntity(
         isTrashPending = isTrashPending,
         isArchived = isArchived,
         archiveId = archiveId,
-        isKept = isKept
+        isKept = isKept,
+        isFavorite = isFavorite
     )
 }
 
@@ -113,5 +118,6 @@ fun Photo.toEntity(): PhotoEntity = PhotoEntity(
     isTrashPending = isTrashPending,
     isArchived = isArchived,
     archiveId = archiveId,
-    isKept = isKept
+    isKept = isKept,
+    isFavorite = isFavorite
 )

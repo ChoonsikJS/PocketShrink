@@ -20,6 +20,11 @@ interface PhotoRepository {
     fun getScreenshots(): Flow<List<Photo>>
 
     /**
+     * 사용자가 즐겨찾기(Favorites)한 사진 모음 스트림
+     */
+    fun getFavoritePhotos(): Flow<List<Photo>>
+
+    /**
      * 특정 폴더의 사진 목록 스트림
      */
     fun getPhotosByBucket(bucketId: String): Flow<List<Photo>>
@@ -35,9 +40,14 @@ interface PhotoRepository {
     suspend fun getRecentActivePhotos(limit: Int = 100): List<Photo>
 
     /**
-     * 전체 활성 사진 스트림 (정리 허브용)
+     * 전체 활성 사진 스트림 (정리 허브용 - 보관된 사진 제외)
      */
     fun getAllActivePhotos(): Flow<List<Photo>>
+
+    /**
+     * 기기 내 모든 사진 스트림 (보관 여부 무관, 휴지통/아카이브 제외 전체 실측)
+     */
+    fun getAllPhotos(): Flow<List<Photo>>
 
     /**
      * 특정 날짜 범위의 활성 사진 목록 조회

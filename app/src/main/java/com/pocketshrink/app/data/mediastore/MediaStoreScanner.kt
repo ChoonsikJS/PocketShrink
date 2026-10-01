@@ -26,7 +26,7 @@ class MediaStoreScanner @Inject constructor(
     private val contentResolver: ContentResolver get() = context.contentResolver
 
     companion object {
-        private val PROJECTION = arrayOf(
+        private val BASE_PROJECTION = arrayOf(
             MediaStore.Images.Media._ID,
             MediaStore.Images.Media.DISPLAY_NAME,
             MediaStore.Images.Media.BUCKET_ID,
@@ -40,6 +40,17 @@ class MediaStoreScanner @Inject constructor(
             @Suppress("DEPRECATION")
             MediaStore.Images.Media.DATA
         )
+
+        private val PROJECTION: Array<String> = run {
+            val list = BASE_PROJECTION.toMutableList()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                list.add(MediaStore.Images.Media.RELATIVE_PATH)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                list.add(MediaStore.Images.Media.IS_FAVORITE)
+            }
+            list.toTypedArray()
+        }
     }
 
     /**
@@ -84,14 +95,36 @@ class MediaStoreScanner @Inject constructor(
                 val mimeCol = it.getColumnIndexOrThrow(MediaStore.Images.Media.MIME_TYPE)
                 @Suppress("DEPRECATION")
                 val dataCol = it.getColumnIndex(MediaStore.Images.Media.DATA)
+                val relPathCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    it.getColumnIndex(MediaStore.Images.Media.RELATIVE_PATH)
+                } else -1
+                val favCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    it.getColumnIndex(MediaStore.Images.Media.IS_FAVORITE)
+                } else -1
 
                 while (it.moveToNext()) {
                     val id = it.getLong(idCol)
                     val uri = ContentUris.withAppendedId(collectionUri, id)
                     val name = it.getString(nameCol) ?: "IMG_$id"
-                    val bucketId = it.getString(bIdCol) ?: "unknown_bucket"
-                    val bucketName = it.getString(bNameCol) ?: "Default"
+                    val filePath = if (dataCol >= 0) it.getString(dataCol) ?: "" else ""
+                    val rawRelPath = if (relPathCol >= 0) it.getString(relPathCol) ?: "" else ""
                     
+                    val rawBucketId = it.getString(bIdCol)
+                    val rawBucketName = it.getString(bNameCol)
+
+                    // Bucket Name 폴백: MediaStore 컬럼이 null/Default일 때 디렉토리명으로 복원
+                    val resolvedBucketName = when {
+                        !rawBucketName.isNullOrBlank() && rawBucketName != "Default" -> rawBucketName
+                        rawRelPath.isNotBlank() -> rawRelPath.trimEnd('/').substringAfterLast('/')
+                        filePath.isNotBlank() -> {
+                            val parent = java.io.File(filePath).parentFile?.name
+                            if (!parent.isNullOrBlank()) parent else "사진"
+                        }
+                        else -> "사진"
+                    }
+
+                    val resolvedBucketId = rawBucketId ?: "bucket_${Math.abs(resolvedBucketName.hashCode())}"
+
                     var dateTaken = it.getLong(dateCol)
                     val dateAdded = it.getLong(dateAddedCol)
                     if (dateTaken <= 0L) {
@@ -102,12 +135,15 @@ class MediaStoreScanner @Inject constructor(
                     val width = it.getInt(widthCol)
                     val height = it.getInt(heightCol)
                     val mime = it.getString(mimeCol) ?: "image/jpeg"
-                    val filePath = if (dataCol >= 0) it.getString(dataCol) ?: "" else ""
 
                     val isScreenshot = name.contains("screenshot", ignoreCase = true) ||
                             name.contains("스크린샷", ignoreCase = true) ||
-                            bucketName.contains("screenshot", ignoreCase = true) ||
-                            bucketName.contains("스크린샷", ignoreCase = true)
+                            resolvedBucketName.contains("screenshot", ignoreCase = true) ||
+                            resolvedBucketName.contains("스크린샷", ignoreCase = true)
+
+                    val isFavorite = if (favCol >= 0) {
+                        it.getInt(favCol) == 1
+                    } else false
 
                     photoList.add(
                         Photo(
@@ -115,14 +151,15 @@ class MediaStoreScanner @Inject constructor(
                             uri = uri,
                             filePath = filePath,
                             fileName = name,
-                            bucketId = bucketId,
-                            bucketName = bucketName,
+                            bucketId = resolvedBucketId,
+                            bucketName = resolvedBucketName,
                             sizeBytes = size,
                             width = width,
                             height = height,
                             mimeType = mime,
                             dateTakenEpochMs = dateTaken,
-                            isScreenshot = isScreenshot
+                            isScreenshot = isScreenshot,
+                            isFavorite = isFavorite
                         )
                     )
                 }
@@ -135,7 +172,7 @@ class MediaStoreScanner @Inject constructor(
     }
 
     /**
-     * 폴더(Bucket) 단위 목록 요약 스캔
+     * 폴더(Bucket) 단위 목록 요약 스캔 (실제 사진 기반 100% 검출)
      */
     suspend fun scanFolders(): AppResult<List<Folder>> = withContext(Dispatchers.IO) {
         val photosResult = scanAllPhotos()
@@ -146,10 +183,24 @@ class MediaStoreScanner @Inject constructor(
 
         val folders = folderMap.map { (bucketId, bucketPhotos) ->
             val first = bucketPhotos.first()
+            val cleanRelPath = when {
+                first.filePath.contains("/storage/emulated/0/") -> {
+                    first.filePath.substringAfter("/storage/emulated/0/").substringBeforeLast('/', "")
+                }
+                first.filePath.isNotBlank() -> {
+                    first.filePath.substringBeforeLast('/', "")
+                }
+                else -> first.bucketName
+            }
+
+            val resolvedName = first.bucketName.ifBlank {
+                cleanRelPath.substringAfterLast('/').ifBlank { "기본 저장소" }
+            }
+
             Folder(
                 bucketId = bucketId,
-                bucketName = first.bucketName,
-                relativePath = first.filePath.substringBeforeLast('/', ""),
+                bucketName = resolvedName,
+                relativePath = cleanRelPath,
                 photoCount = bucketPhotos.size,
                 totalSizeBytes = bucketPhotos.sumOf { it.sizeBytes },
                 coverPhotoUri = first.uri.toString()

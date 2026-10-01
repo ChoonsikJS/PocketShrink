@@ -64,6 +64,38 @@ class ClipboardHelper @Inject constructor(
         )
     }
 
+    suspend fun copyPhotoToClipboard(
+        photo: com.pocketshrink.app.domain.model.Photo,
+        label: String = "PocketShrink_Photo"
+    ): AppResult<Uri> = withContext(Dispatchers.IO) {
+        runCatching {
+            val clipDir = File(context.cacheDir, "clipboard").apply { if (!exists()) mkdirs() }
+            val sourceFile = File(photo.filePath)
+            val extension = if (photo.fileName.contains(".")) photo.fileName.substringAfterLast(".") else "jpg"
+            val targetName = "${System.currentTimeMillis()}_${photo.fileName.substringBeforeLast(".")}.$extension"
+            val cacheFile = File(clipDir, targetName)
+
+            if (sourceFile.exists()) {
+                sourceFile.copyTo(cacheFile, overwrite = true)
+            } else {
+                context.contentResolver.openInputStream(photo.uri)?.use { input ->
+                    cacheFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                } ?: throw IllegalStateException("사진 파일을 읽을 수 없습니다.")
+            }
+
+            when (val res = copyImageToClipboard(cacheFile, label)) {
+                is AppResult.Success -> res.data
+                is AppResult.Error -> throw res.exception
+                else -> throw IllegalStateException("클립보드 복사 실패")
+            }
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(AppException.GeneralException(it)) }
+        )
+    }
+
     private fun cleanOldCacheFiles(maxAgeMs: Long = 24 * 60 * 60 * 1000L) {
         runCatching {
             val clipDir = File(context.cacheDir, "clipboard")
