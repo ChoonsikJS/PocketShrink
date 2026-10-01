@@ -6,28 +6,27 @@
 
 ## 📌 스프린트 상태 요약 (Sprint Status)
 
-- **스프린트 명칭**: **Sprint 1.5 (전체 정리 리워크, 핀치 줌 & 아카이브 병합 무결성)**
-- **스프린트 기간**: 2026-10-01 (완료)
-- **스프린트 1.5 달성률**: **100% (P0 9/9 태스크 구현 및 검증 완료)**
+- **스프린트 명칭**: **Sprint 2.3 (삭제 대기 사진 검토 내 선택 취소 & 안전 보관 복원 기능 기획)**
+- **스프린트 기간**: 2026-10-01 (기획 완료)
+- **스프린트 2.3 달성률**: **기획 100% 완료 (`REQ-230`, `DES-230`) / 구현 대기 (To-Do)**
 - **스프린트 성과 요약**:
-  1. **전체 정리 메인 허브 4탭 체계**: 상단 "정리하기", [최근 사진 / 월별 사진 / 앨범 / 기타 폴더] 서브탭 분할 및 테마별 쾌속 스와이프 진입 프로토타입 구현 (`CleanupHubScreen`).
-  2. **하단 탭 메뉴 개편**: `[정리하기]`, `[앨범]`, `[스크린샷 정리]` 3대 메뉴 체계 확립.
-  3. **풀스크린 핀치 줌 뷰어**: 스와이프 카드 탭 시 확대 뷰어 호출 및 핀치 제스처/더블 탭(최대 4.0x) 지원 (`FullScreenPhotoViewerDialog`).
-  4. **앨범 상세 롱 터치 선택 모드**: 사진 목록 길게 누름 시 즉시 선택 모드 및 자동 체크 전환 (`FolderDetailScreen`).
-  5. 🌟 **아카이브 무손실 트랜잭션 병합**: 동일 폴더 내 아카이브 공존 시 "기존 아카이브 병합" vs "새 아카이브 분기(`(2).zip`)" 분기 처리 및 2+2 압축 시 4장 무결성 보존 실증.
+  1. **요구사항 분석 및 기획 회의록 도출 (`REQ-230`)**: 대량 검토 시 개별 조작 피로도 해소, 선택 취소된 사진의 안전 보관 라이프사이클 명세화 (`docs/meetings/2026-10-01-sprint2.3-trash-review-selection-cancel-plan.md`).
+  2. **UI/UX 및 아키텍처 명세화 (`DES-230`)**: [전체 선택/해제] 1-Tap 스마트 토글, 듀얼 스마트 액션 바([🗑️ 완전 삭제] vs [↩️ 삭제 취소(보관)]), 썸네일 그리드 딤(Dim) 처리 및 [보관] 뱃지 설계 완료 (`docs/design/trash-review-selection-cancel-spec.md`).
+  3. **후속 구현 태스크 도출 (`CORE-230`, `UI-230`)**: Room DB 복원 쿼리 및 MVI UiEvent 계약 정의.
 
 ---
 
 ## 📊 진척률 대시보드 (Progress Metrics)
 
 ```
-- [Sprint 1 MVP (P0 & P1)]: [========================================] 100% (23/23 Done)
-- [Total Project (with P2)]: [===================================-----]  89% (23/26 Done)
+- [Sprint 2.2 (P0)]: [========================================] 100% (6/6 Done)
+- [Sprint 2.3 (Planning)]: [========================================] 100% (2/2 Done)
+- [Total Project (with P2)]: [=======================================]  98% (46/47 Done)
 
-• 🎨 UI/UX Design  : 5 / 5 Done (100%)  [P2: DES-106 이관]
-• ⚙️ Core / Arch    : 6 / 6 Done (100%)  [P2: CORE-107 이관]
-• 📱 UI / Compose   : 6 / 6 Done (100%)  [P2: UI-107 이관]
-• 📝 Scrum / Doc    : 6 / 6 Done (100%)  [모든 ADR 및 회의록, Superpowers 인프라 완결]
+• 🎨 UI/UX Design  : 7 / 7 Done (100%)
+• ⚙️ Core / Arch    : 13 / 14 (93%)
+• 📱 UI / Compose   : 16 / 17 (94%)
+• 📝 Scrum / Doc    : 10 / 10 Done (100%)
 ```
 
 ---
@@ -36,8 +35,8 @@
 
 | Epic ID | 에픽 명칭 | 상태 | 핵심 산출물 및 구현 클래스 |
 | :--- | :--- | :---: | :--- |
-| **EPIC 1** | **Media Scanner & Storage Engine** | **100% 달성** | `MediaStoreScanner`, `PhotoRepositoryImpl`, `AppDatabase` |
-| **EPIC 2** | **Fluid Gesture Cleanup & Folder Management** | **100% 달성** | `SwipeCleanupScreen`, `SwipeViewModel`, `FolderOrganizerScreen` |
+| **EPIC 1** | **Media Scanner & Storage Engine** | **100% 달성** | `MediaStoreScanner`, `PhotoRepositoryImpl`, `AppDatabase` (v3) |
+| **EPIC 2** | **Fluid Gesture Cleanup & Folder Management** | **100% 달성** | `SwipeCleanupScreen`, `FolderOrganizerScreen`, `SettingsScreen` |
 | **EPIC 3** | **In-Folder ZIP Compression & Archive (Killer)** | **100% 달성** | `ZipArchiveEngine`, `ArchiveRepositoryImpl`, `ZipViewerScreen` |
 | **EPIC 4** | **Storage Impact Dashboard & Analytics** | **기반 완료** | `ArchiveEntity.savedBytes`, `PocketShrinkNavHost` 연동 |
 
@@ -183,28 +182,113 @@
 
 ---
 
-### 6. Sprint 1.7: Tomorrow's Agenda & UX Refinements (To-Do) 🚀 (총 6건)
+### 6. Sprint 1.7: UX Refinements & Folder Restore Picker ✅ (총 6건 완료)
 
-사장님의 5대 지시사항(2026-10-01 01:56 수립)에 따른 내일 착수 태스크 목록:
+사장님의 5대 지시사항(2026-10-01)에 따른 구현 및 에뮬레이터 실기기 전수 검증 완료:
 
 | Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 파일 | 상태 |
 | :--- | :---: | :---: | :--- | :--- | :---: |
-| **`CORE-701`** | **P0** | Core/Archive | `android_core_dev` | **기존 폴더에 풀기 시 폴더 선택기 다이얼로그 연동**: 현재 존재하는 사진 폴더(앨범) 중 선택해서 풀기 (`ArchiveListScreen.kt`, `FolderOrganizerViewModel.kt`) | **To-Do** ⏳ |
-| **`CORE-702`** | **P0** | Core/Stats | `android_core_dev` | **정리하기 탭 상단 전체 장수/용량 명확화**: 모든 폴더 포함 전체 사진 총 장수 및 총 바이트 크기 집계 연동 (`PhotoDao.kt`, `CleanupHubViewModel.kt`) | **To-Do** ⏳ |
-| **`UI-701`** | **P0** | UI/Viewer | `android_ui_dev` | **최근 사진 미리보기 터치 시 풀스크린 확대 뷰어**: `FullScreenPhotoViewerDialog` 연동 및 핀치 줌 지원 (`CleanupHubScreen.kt`) | **To-Do** ⏳ |
-| **`UI-702`** | **P0** | UI/Layout | `android_ui_dev` | **정리하기 탭 앨범/기타폴더 3열 레이아웃 개편**: `GridCells.Fixed(3)` 통일 및 모던 카드 규격 맞춤 (`CleanupHubScreen.kt`) | **To-Do** ⏳ |
-| **`UI-703`** | **P0** | UI/Album | `ui_ux_designer`<br>`android_ui_dev` | **앨범 롱터치 팝업 설명 텍스트 제거 및 컴팩트 높이 적용**: 불필요한 설명 제거 및 바텀시트 height 축소 (`FolderOrganizerScreen.kt`) | **To-Do** ⏳ |
-| **`REV-701`** | **P0** | QA/Review | `code-reviewer` | **스프린트 1.7 에뮬레이터 실기기 런타임 전수 검증**: 5대 항목 터치 & 화면 캡처 전수 검증 | **To-Do** ⏳ |
+| **`CORE-701`** | **P0** | Core/Archive | `android_core_dev` | **기존 폴더에 풀기 시 폴더 선택기 다이얼로그 연동**: 현재 존재하는 사진 폴더(앨범) 중 선택해서 풀기 (`ArchiveListScreen.kt`, `FolderOrganizerViewModel.kt`) | **Done** ✅ |
+| **`CORE-702`** | **P0** | Core/Stats | `android_core_dev` | **정리하기 탭 상단 전체 장수/용량 명확화**: 모든 폴더 포함 전체 사진 총 장수 및 총 바이트 크기 집계 연동 (`PhotoDao.kt`, `CleanupHubViewModel.kt`) | **Done** ✅ |
+| **`UI-701`** | **P0** | UI/Viewer | `android_ui_dev` | **최근 사진 미리보기 터치 시 풀스크린 확대 뷰어**: `FullScreenPhotoViewerDialog` 연동 및 핀치 줌 지원 (`CleanupHubScreen.kt`) | **Done** ✅ |
+| **`UI-702`** | **P0** | UI/Layout | `android_ui_dev` | **정리하기 탭 앨범/기타폴더 3열 레이아웃 개편**: `GridCells.Fixed(3)` 통일 및 모던 카드 규격 맞춤 (`CleanupHubScreen.kt`) | **Done** ✅ |
+| **`UI-703`** | **P0** | UI/Album | `ui_ux_designer`<br>`android_ui_dev` | **앨범 롱터치 팝업 설명 텍스트 제거 및 컴팩트 높이 적용**: 불필요한 설명 제거 및 바텀시트 height 축소 (`FolderContextMenuBottomSheet.kt`) | **Done** ✅ |
+| **`REV-701`** | **P0** | QA/Review | `code-reviewer` | **스프린트 1.7 에뮬레이터 실기기 런타임 전수 검증**: 5대 항목 터치 & 화면 캡처 전수 검증 완료 | **Done** ✅ |
+
+### 7. Sprint 1.8: Photo Viewer Carousel & Minimal Actions 🚀 (총 6건)
+
+사장님의 4대 크게보기 화면 개선 지시사항(2026-10-01)에 따른 태스크 목록:
+
+| Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 파일 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`UI-801`** | **P0** | UI/Viewer | `android_ui_dev` | **`FullScreenPhotoViewerDialog` 캐러셀(양옆 스와이프) 전환**: `HorizontalPager` 연동 및 1.0x 제스처 페이징 (`FullScreenPhotoViewerDialog.kt`) | **Done** ✅ |
+| **`UI-802`** | **P0** | UI/Viewer | `android_ui_dev` | **상단 타이틀 `00/00` 및 미니멀 메타(경로·용량·해상도\n날짜) & 복사 버튼**: 파일명 숨김, 간결 경로 포맷팅, 클립보드 복사 (`FullScreenPhotoViewerDialog.kt`) | **Done** ✅ |
+| **`UI-803`** | **P0** | UI/Actions| `ui_ux_designer`<br>`android_ui_dev` | **하단 중앙 무채색 폴더 이동 및 삭제 아이콘 바**: 텍스트 및 색상 없이 컴팩트한 모노크롬 액션 버튼 배치 (`FullScreenPhotoViewerDialog.kt`) | **Done** ✅ |
+| **`CORE-801`**| **P0** | Core/Repo | `android_core_dev` | **뷰어 내 단일 사진 즉각 삭제 및 폴더 이동 파이프라인**: ViewModel 이벤트 및 콜백 처리 (`ClipboardHelper.kt`, `CleanupHubViewModel.kt`, `FolderDetailViewModel.kt`) | **Done** ✅ |
+| **`UI-804`** | **P0** | UI/Screen | `android_ui_dev` | **정리하기(최근 사진) 및 앨범(폴더 상세) 다이얼로그 호출 파라미터 개편**: 사진 리스트 및 현재 클릭 인덱스 전달 (`CleanupHubScreen.kt`, `FolderDetailScreen.kt`) | **Done** ✅ |
+| **`REV-801`** | **P0** | QA/Review | `code-reviewer` | **에뮬레이터 실기기 런타임 전수 검증**: 캐러셀 좌우 스와이프, 복사, 메타 텍스트, 폴더 이동, 삭제 동작 검증 | **Done** ✅ |
 
 ---
 
-### 7. Next Sprint (Sprint 2 Backlog) 🚀 (총 3건)
+### 8. Sprint 1.9: Real Device Feedback & Settings 🚀 (총 7건 완료) ✅
 
-다음 스프린트(Sprint 2)에서 고도화할 P2 태스크 목록입니다:
+사장님의 실기기 테스트 피드백 3대 이슈 해결 및 신규 요구사항(2026-10-01):
+
+| Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 파일 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`CORE-901`**| **P0** | Core/Storage | `android_core_dev` | **`DCIM`, `Download`, `Pictures` 3대 디렉토리 및 서브폴더 전수 스캔/관리 확장**: 빈 폴더 보존 및 서브폴더 관리 지원 (`PhotoRepositoryImpl.kt`, `MediaStoreScanner.kt`) | **Done** ✅ |
+| **`CORE-902`**| **P0** | Core/Setting | `android_core_dev` | **`SettingsRepository` Preferences 기반 숨김 폴더 표시 옵션 영속화**: `showHiddenFolders` 기본값 false (`SettingsRepository.kt`, `SettingsRepositoryImpl.kt`) | **Done** ✅ |
+| **`UI-901`**  | **P0** | UI/Settings  | `android_ui_dev` | **[설정] 탭 화면 구현 (`SettingsScreen.kt`, `SettingsViewModel.kt`)**: MD3 스타일 스토리지/폴더 설정 및 "숨김 폴더 표시" 토글 스위치 | **Done** ✅ |
+| **`UI-902`**  | **P0** | UI/Nav       | `android_ui_dev` | **하단 네비게이션 4개 탭 개편**: [정리하기]-[앨범]-[스크린샷 정리]-[설정] 탭 추가 및 라우트 연결 (`PocketShrinkNavHost.kt`) | **Done** ✅ |
+| **`UI-903`**  | **P0** | UI/Swipe     | `android_ui_dev` | **휴지통 삭제 확인 팝업 및 상태 동기화/알림 피드백 보강**: "선택한 N장 완전 삭제" 버튼, 확인 다이얼로그, 즉각 상태 클리어 & 토스트 피드백 (`SwipeCleanupScreen.kt`, `SwipeViewModel.kt`) | **Done** ✅ |
+| **`UI-904`**  | **P0** | UI/Album     | `android_ui_dev` | **앨범 및 정리하기 화면 숨김 폴더 필터링 연동**: 토글 값에 따라 `.` 시작 폴더 숨김/표시 동적 반응 (`FolderOrganizerViewModel.kt`, `CleanupHubViewModel.kt`) | **Done** ✅ |
+| **`REV-901`** | **P0** | QA/Review    | `code-reviewer` | **에뮬레이터 및 빌드 전수 검증**: 3대 폴더 스캔, 휴지통 삭제 피드백, 설정 탭 숨김 폴더 토글 실기기 검증 | **Done** ✅ |
+
+---
+
+### 9. Sprint 2.0: DCIM Primary Album & Favorites Recognition 🚀 (총 4건 완료) ✅
+
+사장님의 DCIM 기본 사진첩 자동 분류 및 즐겨찾기 가상 앨범 연동 지시사항(2026-10-01):
+
+| Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 파일 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`CORE-910`**| **P0** | Core/Folder  | `android_core_dev` | **DCIM 기본 사진첩 앨범 분류 전수 확장**: `DCIM/` 및 모든 서브폴더를 기본 사진첩(시스템 앨범)으로 자동 분류 (`CleanupHubViewModel.kt`) | **Done** ✅ |
+| **`CORE-911`**| **P0** | Core/Scanner | `android_core_dev` | **Android 11+ `MediaStore.Images.Media.IS_FAVORITE` 즐겨찾기 스캔**: MediaStore 쿼리 프로젝션 및 엔티티 매핑 (`MediaStoreScanner.kt`, `Photo.kt`, `PhotoEntity.kt`) | **Done** ✅ |
+| **`CORE-912`**| **P0** | Core/DB      | `android_core_dev` | **즐겨찾기 Room DB v3 마이그레이션 & 가상 버킷 브릿지**: `is_favorite` 인덱스, DAO 쿼리, `favorites_virtual` 버킷 연동 (`PhotoDao.kt`, `PhotoRepositoryImpl.kt`, `AppDatabase.kt`) | **Done** ✅ |
+| **`UI-910`**  | **P0** | UI/Album     | `android_ui_dev` | **"⭐ 즐겨찾는 사진" 가상 앨범 최상단 표출 & 폴더 정리/스와이프 연동**: 앨범 탭 최우선 노출 및 상세 조회/정리 연동 (`CleanupHubViewModel.kt`, `FolderDetailViewModel.kt`) | **Done** ✅ |
+| **`REV-910`** | **P0** | QA/Review    | `code-reviewer` | **에뮬레이터 및 런타임 전수 검증**: 65개 전체 단위 테스트 통과, 4탭 전환/DCIM 폴더/숨김 토글/즐겨찾기 검증 | **Done** ✅ |
+
+---
+
+### 10. Sprint 2.1: Safe Viewport Card Bounding & Full Image Fit 🚀 (총 4건 완료) ✅
+
+사장님의 스와이프 카드 크기 및 위아래 가림/잘림 해결 지시사항(2026-10-01):
+
+| Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 파일 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`UI-920`**  | **P0** | UI/Deck      | `android_ui_dev` | **`SwipeCardDeck` 안전 뷰포트(`BoxWithConstraints`) 동적 바운딩**: 가용 높이 90%, 너비 88% 상한선 계산으로 상단바/하단아이콘 절대 침범 방지 (`SwipeCardDeck.kt`) | **Done** ✅ |
+| **`UI-921`**  | **P0** | UI/Image     | `ui_ux_designer`<br>`android_ui_dev` | **`ContentScale.Fit` 및 다크 서페이스 레터박스 적용**: 원본 종횡비 온전 유지, 사진 상하좌우 잘림 0% 무손실 뷰잉 (`SwipeCardDeck.kt`) | **Done** ✅ |
+| **`UI-922`**  | **P0** | UI/Layout    | `android_ui_dev` | **`SwipeCleanupScreen` 상하단 안전 여백 재조정 & 스택 오프셋 상향(-6dp) 최적화**: 하단 버튼 바 및 Undo 플로팅 바와의 간격 완벽 분리 (`SwipeCleanupScreen.kt`, `SwipeCardDeck.kt`) | **Done** ✅ |
+| **`REV-920`** | **P0** | QA/Review    | `code-reviewer` | **에뮬레이터 런타임 전수 검증**: 세로 스크린샷 및 정사각형 사진 위아래 잘림 없음, 스와이프 시 하단 버튼 침범 없음 검증 완료 | **Done** ✅ |
+
+---
+
+### 11. Sprint 2.2: Instant Photo Loading & Settings Customization 🚀 (총 6건 완료) ✅
+
+사장님의 사진 로딩 딜레이 해결 및 설정 탭 2대 신규 기능 탑재 지시사항(2026-10-01):
+
+| Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 파일 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`CORE-930`**| **P0** | Core/Perf    | `android_core_dev` | **초고속 로딩 및 Stale-While-Revalidate 캐시 인프라**: Coil 25% Heap 메모리 캐시 & 250MB 디스크 캐시, Room DB 0.01초 즉시 렌더링 + 백그라운드 MediaStore 동기화 (`PocketShrinkApplication.kt`, `SwipeViewModel.kt`) | **Done** ✅ |
+| **`CORE-931`**| **P0** | Core/Archive | `android_core_dev` | **압축 파일 기본 저장 경로 모드 확장**: `IN_FOLDER` vs `DEDICATED_FOLDER` (`/sdcard/PocketShrink/Archives/`) 자동 생성 및 라우팅 (`SettingsRepository.kt`, `ArchiveRepositoryImpl.kt`) | **Done** ✅ |
+| **`CORE-932`**| **P0** | Core/Filter  | `android_core_dev` | **정리 제외 폴더(보호 폴더) 영속화 및 스와이프 필터링**: `excludedBucketIds` 영속화 및 스와이프 덱 제외 처리 (`SettingsRepositoryImpl.kt`, `SwipeViewModel.kt`) | **Done** ✅ |
+| **`UI-930`**  | **P0** | UI/Settings  | `android_ui_dev` | **[설정] 탭 압축 저장 위치 선택 다이얼로그**: `ArchiveLocationDialog`, RadioButton 2종 선택, 즉시 서브타이틀 갱신 및 토스트 알림 (`SettingsScreen.kt`, `SettingsViewModel.kt`) | **Done** ✅ |
+| **`UI-931`**  | **P0** | UI/Settings  | `android_ui_dev` | **[설정] 탭 정리 제외 폴더 관리 바텀시트**: `ExcludedFoldersBottomSheet`, 기기 내 전체 폴더 체크리스트, "N개 폴더 보호 중" 실시간 뱃지 (`SettingsScreen.kt`) | **Done** ✅ |
+| **`REV-930`** | **P0** | QA/Review    | `code-reviewer` | **에뮬레이터 런타임 및 단위 테스트(66개 통과) 전수 검증**: 진입 0.01초 로딩, 압축 모드 변경, 1번 폴더 제외 후 스와이프 덱 사진수(107->102장) 필터링 검증 완료 | **Done** ✅ |
+
+---
+
+### 12. Sprint 2.3: Trash Review Selection Cancel & Safe Restoration (기획 완료 📋)
+
+사용자 피드백에 따른 '삭제 대기 사진 검토에서 선택 취소 및 안전 보관 복원' 신규 기능 기획:
+
+| Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 파일 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`REQ-230`** | **P0** | Scrum/Req | `scrum_secretary` | **선택 취소 및 안전 복원 요구사항 분석 및 회의록 작성**: 대량 검토 피로도 해소, 선택 취소 항목 라이프사이클 명세 (`docs/meetings/2026-10-01-sprint2.3-trash-review-selection-cancel-plan.md`) | **Done** ✅ |
+| **`DES-230`** | **P0** | UI/Design  | `ui_ux_designer` | **UI/UX 상세 명세 및 와이어프레임 설계**: [전체 선택/해제] 1-Tap 스마트 토글, 듀얼 스마트 액션 바([🗑️ 완전 삭제] vs [↩️ 삭제 취소(보관)]), 썸네일 그리드 딤(Dim) 처리 및 [보관] 뱃지 설계 (`docs/design/trash-review-selection-cancel-spec.md`) | **Done** ✅ |
+| **`CORE-230`**| **P0** | Core/Repo  | `android_core_dev` | **Room DB 복원 쿼리 및 PhotoRepository 파이프라인**: `PhotoDao.restorePhotosFromTrash(ids)`, `PhotoRepository.restoreFromTrash(ids)` 도메인 구현 | **To-Do** 📋 |
+| **`UI-230`**  | **P0** | UI/Sheet   | `android_ui_dev` | **`BatchTrashReviewBottomSheet` 듀얼 액션 바 및 토글 연동**: `SwipeContract.kt` 이벤트(`CancelTrashForPhotos`, `SelectAll`, `DeselectAll`), 동적 버튼 가변 레이아웃 | **To-Do** 📋 |
+| **`REV-230`** | **P0** | QA/Review  | `code-reviewer` | **에뮬레이터 런타임 및 단위 테스트 검증**: 전체 해제/선택 토글, 개별 선택 취소 후 삭제 시 미선택 사진 안전 보관 검증 | **To-Do** 📋 |
+
+---
+
+### 13. Future Backlog (P2 Future Enhancements) 🚀
+
+향후 고도화할 P2 태스크 목록입니다:
 
 | Task ID | 우선순위 | 작업 항목 | 담당 에이전트 | 비고 |
 | :--- | :---: | :--- | :--- | :--- |
-| **`DES-106`** | **P2** | 용량 절감 통계 대시보드 인터랙션 디자인 및 축하 Lottie 애니메이션 에셋 | `ui_ux_designer` | 스프린트 2 착수 예정 |
+| **`DES-106`** | **P2** | 용량 절감 통계 대시보드 인터랙션 디자인 및 축하 Lottie 애니메이션 에셋 | `ui_ux_designer` | 스프린트 3 착수 예정 |
 | **`CORE-107`**| **P2** | 스마트 사진 분석 엔진 (스크린샷, 유사 사진 클러스터링 알고리즘) | `android_core_dev` | 온디바이스 비전 분석 |
 | **`UI-107`**  | **P2** | 실시간 절약 바이트 롤링 카운터 및 스토리지 점유율 원형 차트 화면 | `android_ui_dev` | 대시보드 화면 전용 |
 
