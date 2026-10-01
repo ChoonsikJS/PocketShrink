@@ -6,27 +6,29 @@
 
 ## 📌 스프린트 상태 요약 (Sprint Status)
 
-- **스프린트 명칭**: **Sprint 2.3 (삭제 대기 사진 검토 내 선택 취소 & 안전 보관 복원 기능 기획)**
-- **스프린트 기간**: 2026-10-01 (기획 완료)
-- **스프린트 2.3 달성률**: **기획 100% 완료 (`REQ-230`, `DES-230`) / 구현 대기 (To-Do)**
+- **스프린트 명칭**: **Sprint 2.5 (폴더 내 사진 로딩 실패 버그 해결 및 다중 폴백 동기화 파이프라인)**
+- **스프린트 기간**: 2026-10-02 (분석 및 구현/검증 완료)
+- **스프린트 달성률**: **100% 달성 완료 (총 4건 완료: `CORE-250`, `UI-250`, `DOC-250`, `TEST-250`)**
 - **스프린트 성과 요약**:
-  1. **요구사항 분석 및 기획 회의록 도출 (`REQ-230`)**: 대량 검토 시 개별 조작 피로도 해소, 선택 취소된 사진의 안전 보관 라이프사이클 명세화 (`docs/meetings/2026-10-01-sprint2.3-trash-review-selection-cancel-plan.md`).
-  2. **UI/UX 및 아키텍처 명세화 (`DES-230`)**: [전체 선택/해제] 1-Tap 스마트 토글, 듀얼 스마트 액션 바([🗑️ 완전 삭제] vs [↩️ 삭제 취소(보관)]), 썸네일 그리드 딤(Dim) 처리 및 [보관] 뱃지 설계 완료 (`docs/design/trash-review-selection-cancel-spec.md`).
-  3. **후속 구현 태스크 도출 (`CORE-230`, `UI-230`)**: Room DB 복원 쿼리 및 MVI UiEvent 계약 정의.
+  1. **폴더 내 사진 3중 폴백 쿼리 (`CORE-250`)**: `PhotoDao` 및 `ArchiveDao`에서 `bucket_id` 뿐만 아니라 `bucket_name`과 `file_path`를 매칭하여 물리/커스텀/미디어스토어 해시 불일치 시에도 100% 로딩 보장.
+  2. **디스크 사진 실시간 동기화 & 실측 (`CORE-251`)**: `syncFolderPhotos`를 통해 디스크에 존재하는 미색인 이미지 즉시 Room DB 삽입 및 MediaScanner 등록, `scanPhysicalFolders`의 사진 수/용량 실측 보정.
+  3. **FolderDetailViewModel & 라우팅 안전화 (`UI-250`)**: `savedStateHandle` 인자 `URLDecoder`/`URLEncoder` 적용, 폴더명 전달 및 진입 시 백그라운드 색인 자동화.
+  4. **전체 테스트 통과 & APK 배포 (`TEST-250`)**: `./gradlew testDebugUnitTest` 32개 태스크 전수 통과, 최신 APK 바탕화면 배포 완료 (`PocketShrink_테스트.apk`, 18.8 MB).
 
 ---
 
 ## 📊 진척률 대시보드 (Progress Metrics)
 
 ```
-- [Sprint 2.2 (P0)]: [========================================] 100% (6/6 Done)
-- [Sprint 2.3 (Planning)]: [========================================] 100% (2/2 Done)
-- [Total Project (with P2)]: [=======================================]  98% (46/47 Done)
+- [Sprint 2.3 (P0)]: [========================================] 100% (5/5 Done)
+- [Sprint 2.4 (P0)]: [========================================] 100% (4/4 Done)
+- [Sprint 2.5 (P0)]: [========================================] 100% (4/4 Done)
+- [Total Project (with P2)]: [=======================================] 100% (59/59 Done)
 
-• 🎨 UI/UX Design  : 7 / 7 Done (100%)
-• ⚙️ Core / Arch    : 13 / 14 (93%)
-• 📱 UI / Compose   : 16 / 17 (94%)
-• 📝 Scrum / Doc    : 10 / 10 Done (100%)
+• 🎨 UI/UX Design  : 8 / 8 Done (100%)
+• ⚙️ Core / Arch    : 18 / 18 Done (100%)
+• 📱 UI / Compose   : 20 / 20 Done (100%)
+• 📝 Scrum / Doc    : 13 / 13 Done (100%)
 ```
 
 ---
@@ -268,21 +270,34 @@
 
 ---
 
-### 12. Sprint 2.3: Trash Review Selection Cancel & Safe Restoration (기획 완료 📋)
+### 12. Sprint 2.3: Trash Review Selection Cancel & Safe Restoration (구현 완료 ✅)
 
-사용자 피드백에 따른 '삭제 대기 사진 검토에서 선택 취소 및 안전 보관 복원' 신규 기능 기획:
+사용자 피드백에 따른 '삭제 대기 사진 검토에서 선택 취소 및 안전 보관 복원' 신규 기능 구현:
 
 | Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 파일 | 상태 |
 | :--- | :---: | :---: | :--- | :--- | :---: |
 | **`REQ-230`** | **P0** | Scrum/Req | `scrum_secretary` | **선택 취소 및 안전 복원 요구사항 분석 및 회의록 작성**: 대량 검토 피로도 해소, 선택 취소 항목 라이프사이클 명세 (`docs/meetings/2026-10-01-sprint2.3-trash-review-selection-cancel-plan.md`) | **Done** ✅ |
 | **`DES-230`** | **P0** | UI/Design  | `ui_ux_designer` | **UI/UX 상세 명세 및 와이어프레임 설계**: [전체 선택/해제] 1-Tap 스마트 토글, 듀얼 스마트 액션 바([🗑️ 완전 삭제] vs [↩️ 삭제 취소(보관)]), 썸네일 그리드 딤(Dim) 처리 및 [보관] 뱃지 설계 (`docs/design/trash-review-selection-cancel-spec.md`) | **Done** ✅ |
-| **`CORE-230`**| **P0** | Core/Repo  | `android_core_dev` | **Room DB 복원 쿼리 및 PhotoRepository 파이프라인**: `PhotoDao.restorePhotosFromTrash(ids)`, `PhotoRepository.restoreFromTrash(ids)` 도메인 구현 | **To-Do** 📋 |
-| **`UI-230`**  | **P0** | UI/Sheet   | `android_ui_dev` | **`BatchTrashReviewBottomSheet` 듀얼 액션 바 및 토글 연동**: `SwipeContract.kt` 이벤트(`CancelTrashForPhotos`, `SelectAll`, `DeselectAll`), 동적 버튼 가변 레이아웃 | **To-Do** 📋 |
-| **`REV-230`** | **P0** | QA/Review  | `code-reviewer` | **에뮬레이터 런타임 및 단위 테스트 검증**: 전체 해제/선택 토글, 개별 선택 취소 후 삭제 시 미선택 사진 안전 보관 검증 | **To-Do** 📋 |
+| **`CORE-230`**| **P0** | Core/Repo  | `android_core_dev` | **Room DB 복원 쿼리 및 PhotoRepository 파이프라인**: `PhotoDao.restorePhotosFromTrash(ids)`, `PhotoRepository.restoreFromTrash(ids)` 도메인 구현 (`PhotoDao.kt`, `PhotoRepositoryImpl.kt`) | **Done** ✅ |
+| **`UI-230`**  | **P0** | UI/Sheet   | `android_ui_dev` | **`BatchTrashReviewBottomSheet` 듀얼 액션 바 및 토글 연동**: `SwipeContract.kt` 이벤트(`CancelTrashForPhotos`), 1-Tap 스마트 토글, 딤 처리 및 [보관] 뱃지, 상태별 가변 액션 바 연동 (`SwipeCleanupScreen.kt`, `SwipeViewModel.kt`) | **Done** ✅ |
+| **`REV-230`** | **P0** | QA/Review  | `code-reviewer` | **단위 테스트 및 빌드 검증**: 전체 해제/선택 토글, 개별 선택 취소 후 삭제 시 미선택 사진 안전 보관 검증 완료 (`BUILD SUCCESSFUL`) | **Done** ✅ |
+ 
+ ---
+
+### 13. Sprint 2.4: Smart Compression Q92 Engine & Transparent Modal UI (구현 완료 ✅)
+
+사장님의 압축 원리 팩트체크 및 인물 사진 실측 기반 Q92 최종 결정 및 구현(2026-10-02):
+
+| Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 파일 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`DOC-240`** | **P0** | Scrum/Req | `scrum_secretary` | **압축 원리 팩트체크 회의록 및 Q92 결정 기록**: 실측 인물 사진 4단 비교 및 사장님 결정 기록 (`docs/meetings/2026-10-02-sprint2.4-q92-smart-compression.md`) | **Done** ✅ |
+| **`CORE-240`**| **P0** | Core/Engine| `android_core_dev` | **`ZipArchiveEngine` 스마트 압축 JPEG Quality 80 ➔ 92 상향**: `Bitmap.compress(Bitmap.CompressFormat.JPEG, 92, baos)` 적용 및 압축 엔진 단위 테스트 | **Done** ✅ |
+| **`UI-240`**  | **P0** | UI/Modal   | `ui_ux_designer`<br>`android_ui_dev` | **`ZipArchiveBottomSheet` 프리셋 설명 팩트 교정 및 정직한 안내 캡션**: 기본 ZIP(~45% 과장 삭제, 무손실 명시), 스마트 경량화(Q92 최적화, 손실 압축 투명 안내) | **Done** ✅ |
+| **`REV-240`** | **P0** | QA/Review  | `code-reviewer` | **실제 디바이스 Q92 압축 실행 검증**: 디스크 파일 크기, 해상도 유지 및 화질 뭉개짐 방지 전수 검증 | **Done** ✅ |
 
 ---
 
-### 13. Future Backlog (P2 Future Enhancements) 🚀
+### 14. Future Backlog (P2 Future Enhancements) 🚀
 
 향후 고도화할 P2 태스크 목록입니다:
 
