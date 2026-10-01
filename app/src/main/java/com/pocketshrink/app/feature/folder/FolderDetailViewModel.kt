@@ -11,6 +11,7 @@ import com.pocketshrink.app.domain.model.Photo
 import com.pocketshrink.app.domain.repository.ArchiveRepository
 import com.pocketshrink.app.domain.repository.PhotoRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -64,11 +65,17 @@ class FolderDetailViewModel @Inject constructor(
     private val archiveRepository: ArchiveRepository,
     private val clipboardHelper: com.pocketshrink.app.core.util.ClipboardHelper
 ) : BaseViewModel<FolderDetailUiState, FolderDetailUiEvent, FolderDetailUiSideEffect>(
-    initialState = FolderDetailUiState(
-        bucketId = savedStateHandle.get<String>("bucketId") ?: "",
-        folderName = savedStateHandle.get<String>("folderName") ?: "폴더",
-        isLoading = true
-    )
+    initialState = run {
+        val rawBucketId = savedStateHandle.get<String>("bucketId") ?: ""
+        val rawFolderName = savedStateHandle.get<String>("folderName") ?: "폴더"
+        val bucketId = runCatching { java.net.URLDecoder.decode(rawBucketId, "UTF-8") }.getOrDefault(rawBucketId)
+        val folderName = runCatching { java.net.URLDecoder.decode(rawFolderName, "UTF-8") }.getOrDefault(rawFolderName)
+        FolderDetailUiState(
+            bucketId = bucketId,
+            folderName = folderName,
+            isLoading = true
+        )
+    }
 ) {
 
     init {
@@ -77,12 +84,13 @@ class FolderDetailViewModel @Inject constructor(
 
     private fun loadFolderData() {
         val bucketId = uiState.value.bucketId
-        if (bucketId.isBlank()) return
+        val folderName = uiState.value.folderName
+        if (bucketId.isBlank() && folderName.isBlank()) return
 
         viewModelScope.launch {
             combine(
-                photoRepository.getPhotosByBucket(bucketId),
-                archiveRepository.getArchivesByFolder(bucketId),
+                photoRepository.getPhotosByBucket(bucketId, folderName),
+                archiveRepository.getArchivesByFolder(bucketId, folderName),
                 photoRepository.getAllFolders()
             ) { photos, archives, folders ->
                 Triple(photos, archives, folders)
@@ -95,6 +103,13 @@ class FolderDetailViewModel @Inject constructor(
                         isLoading = false
                     )
                 }
+            }
+        }
+
+        // 백그라운드에서 해당 폴더의 물리 사진 파일 및 DB 색인 자동 동기화
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                photoRepository.syncFolderPhotos(bucketId, folderName)
             }
         }
     }

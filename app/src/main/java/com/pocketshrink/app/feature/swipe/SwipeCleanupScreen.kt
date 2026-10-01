@@ -53,6 +53,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -68,6 +69,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -88,10 +90,12 @@ import com.pocketshrink.app.feature.folder.QuickFolderAssignSheet
 import com.pocketshrink.app.ui.theme.ActionButtonShape
 import com.pocketshrink.app.ui.theme.BottomSheetShape
 import com.pocketshrink.app.ui.theme.CleanMint
+import com.pocketshrink.app.ui.theme.DeepAmethyst
 import com.pocketshrink.app.ui.theme.ElectricViolet
 import com.pocketshrink.app.ui.theme.OceanBlue
 import com.pocketshrink.app.ui.theme.PocketShrinkTheme
 import com.pocketshrink.app.ui.theme.VividCoral
+import java.util.Locale
 
 // ==========================================
 // Composable Screen
@@ -257,6 +261,9 @@ fun SwipeCleanupScreen(
                 onConfirmDelete = { selectedIds ->
                     onEvent(SwipeUiEvent.ConfirmBatchDelete(selectedIds))
                 },
+                onCancelTrash = { canceledIds ->
+                    onEvent(SwipeUiEvent.CancelTrashForPhotos(canceledIds))
+                },
                 onDismiss = { onEvent(SwipeUiEvent.DismissReviewTrashSheet) }
             )
         }
@@ -403,12 +410,32 @@ private fun BatchTrashReviewBottomSheet(
     trashedPhotos: List<Photo>,
     totalTrashedSize: String,
     onConfirmDelete: (List<Long>) -> Unit,
+    onCancelTrash: (List<Long>) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val haptic = LocalHapticFeedback.current
     val distinctTrashed = remember(trashedPhotos) { trashedPhotos.distinctBy { it.id } }
     val selectedPhotoIds = remember(distinctTrashed) { mutableStateListOf<Long>().apply { addAll(distinctTrashed.map { it.id }) } }
     var showConfirmDialog by remember { mutableStateOf(false) }
+
+    val totalCount = distinctTrashed.size
+    val selectedCount = selectedPhotoIds.size
+    val unselectedCount = totalCount - selectedCount
+    val allSelected = selectedCount == totalCount && totalCount > 0
+
+    val selectedSizeBytes = remember(selectedPhotoIds.size, distinctTrashed) {
+        distinctTrashed.filter { it.id in selectedPhotoIds }.sumOf { it.sizeBytes }
+    }
+
+    fun formatDynamicSize(bytes: Long): String {
+        return when {
+            bytes < 1024 -> "$bytes B"
+            bytes < 1024 * 1024 -> String.format(Locale.getDefault(), "%.1f KB", bytes / 1024.0)
+            else -> String.format(Locale.getDefault(), "%.1f MB", bytes / (1024.0 * 1024.0))
+        }
+    }
+    val formattedSelectedSize = formatDynamicSize(selectedSizeBytes)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -427,7 +454,7 @@ private fun BatchTrashReviewBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "🗑️ 삭제 대기 사진 검토",
                         style = MaterialTheme.typography.titleLarge,
@@ -435,14 +462,39 @@ private fun BatchTrashReviewBottomSheet(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "총 ${selectedPhotoIds.size}장의 사진  ·  $totalTrashedSize 확보 예정",
+                        text = if (selectedCount > 0) {
+                            "총 ${totalCount}장 중 ${selectedCount}장 선택됨  ·  $formattedSelectedSize 확보 예정"
+                        } else {
+                            "총 ${totalCount}장  ·  삭제할 사진이 선택되지 않음"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                IconButton(onClick = onDismiss) {
-                    Icon(imageVector = Icons.Default.Close, contentDescription = "닫기")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (allSelected) {
+                                selectedPhotoIds.clear()
+                            } else {
+                                selectedPhotoIds.clear()
+                                selectedPhotoIds.addAll(distinctTrashed.map { it.id })
+                            }
+                        }
+                    ) {
+                        Text(
+                            text = if (allSelected) "선택 해제" else "전체 선택",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (allSelected) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    IconButton(onClick = onDismiss) {
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "닫기")
+                    }
                 }
             }
 
@@ -464,12 +516,14 @@ private fun BatchTrashReviewBottomSheet(
                         modifier = Modifier
                             .aspectRatio(1f)
                             .clip(RoundedCornerShape(10.dp))
+                            .alpha(if (isSelected) 1.0f else 0.45f)
                             .border(
                                 width = if (isSelected) 2.dp else 1.dp,
-                                color = if (isSelected) VividCoral else MaterialTheme.colorScheme.outlineVariant,
+                                color = if (isSelected) VividCoral else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                                 shape = RoundedCornerShape(10.dp)
                             )
                             .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 if (isSelected) selectedPhotoIds.remove(photo.id)
                                 else selectedPhotoIds.add(photo.id)
                             }
@@ -503,7 +557,7 @@ private fun BatchTrashReviewBottomSheet(
                             }
                         }
 
-                        // 용량 뱃지
+                        // 용량 뱃지 (좌하단)
                         Surface(
                             shape = RoundedCornerShape(topEnd = 6.dp),
                             color = Color(0x99000000),
@@ -515,6 +569,23 @@ private fun BatchTrashReviewBottomSheet(
                                 color = Color.White,
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                             )
+                        }
+
+                        // 선택 취소 시 [보관 유지] 뱃지 오버레이
+                        if (!isSelected) {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = CleanMint.copy(alpha = 0.25f),
+                                modifier = Modifier.align(Alignment.Center)
+                            ) {
+                                Text(
+                                    text = "보관 유지",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CleanMint,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -536,12 +607,16 @@ private fun BatchTrashReviewBottomSheet(
                 Icon(
                     imageVector = Icons.Default.Info,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = if (unselectedCount > 0) CleanMint else MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "선택한 사진이 기기에서 완전히 삭제되며 저장 공간이 확보됩니다.",
+                    text = if (unselectedCount > 0) {
+                        "선택 해제된 ${unselectedCount}장의 사진은 삭제되지 않고 안전하게 보관됩니다."
+                    } else {
+                        "선택한 사진이 기기에서 완전히 삭제되며 저장 공간이 확보됩니다."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -549,26 +624,100 @@ private fun BatchTrashReviewBottomSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 메인 액션 버튼 (완전 삭제 확인 다이얼로그 호출)
-            Button(
-                onClick = { showConfirmDialog = true },
-                enabled = selectedPhotoIds.isNotEmpty(),
-                shape = ActionButtonShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = VividCoral,
-                    contentColor = Color.White
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            ) {
-                Icon(imageVector = Icons.Default.Delete, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "${selectedPhotoIds.size}장 완전 삭제 ($totalTrashedSize 즉시 확보)",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
+            // 스마트 액션 버튼 영역 (상태별 가변 레이아웃)
+            when {
+                // Case A: 일부 선택 상태 ➔ 듀얼 액션 바
+                selectedCount > 0 && selectedCount < totalCount -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val canceledIds = distinctTrashed.filterNot { it.id in selectedPhotoIds }.map { it.id }
+                                onCancelTrash(canceledIds)
+                            },
+                            shape = ActionButtonShape,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(52.dp)
+                        ) {
+                            Text(
+                                text = "↩️ ${unselectedCount}장 삭제 취소",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
+                        Button(
+                            onClick = { showConfirmDialog = true },
+                            shape = ActionButtonShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = VividCoral,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .height(52.dp)
+                        ) {
+                            Icon(imageVector = Icons.Default.Delete, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "${selectedCount}장 완전 삭제",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                // Case B: 전체 선택 상태
+                selectedCount == totalCount && totalCount > 0 -> {
+                    Button(
+                        onClick = { showConfirmDialog = true },
+                        shape = ActionButtonShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = VividCoral,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                    ) {
+                        Icon(imageVector = Icons.Default.Delete, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "${totalCount}장 완전 삭제 ($formattedSelectedSize 확보)",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                // Case C: 전체 해제 상태 ➔ 모두 보관 복원 단일 버튼
+                else -> {
+                    Button(
+                        onClick = {
+                            val allIds = distinctTrashed.map { it.id }
+                            onCancelTrash(allIds)
+                        },
+                        shape = ActionButtonShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = DeepAmethyst,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                    ) {
+                        Text(
+                            text = "↩️ 전체 삭제 취소 (모두 보관하기)",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -586,8 +735,13 @@ private fun BatchTrashReviewBottomSheet(
                 )
             },
             text = {
+                val detailText = if (unselectedCount > 0) {
+                    "선택한 ${selectedPhotoIds.size}장의 사진을 기기에서 완전히 삭제하시겠습니까?\n\n(선택 해제된 ${unselectedCount}장의 사진은 안전하게 보관 유지됩니다)"
+                } else {
+                    "선택한 ${selectedPhotoIds.size}장의 사진을 기기에서 완전히 삭제하시겠습니까?\n\n이 작업은 되돌릴 수 없으며 저장 공간이 즉시 확보됩니다."
+                }
                 Text(
-                    text = "선택한 ${selectedPhotoIds.size}장의 사진을 기기에서 완전히 삭제하시겠습니까?\n\n이 작업은 되돌릴 수 없으며 저장 공간이 즉시 확보됩니다.",
+                    text = detailText,
                     style = MaterialTheme.typography.bodyMedium
                 )
             },

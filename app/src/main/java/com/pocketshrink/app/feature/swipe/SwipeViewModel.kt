@@ -251,16 +251,53 @@ class SwipeViewModel @Inject constructor(
 
             is SwipeUiEvent.ConfirmBatchDelete -> {
                 val toDeleteIds = event.selectedPhotoIds.toSet()
-                val count = event.selectedPhotoIds.size
+                val allTrashed = uiState.value.trashedPhotos
+                val unselectedPhotos = allTrashed.filterNot { it.id in toDeleteIds }
+                val unselectedIds = unselectedPhotos.map { it.id }
+                val deleteCount = event.selectedPhotoIds.size
+                val keptCount = unselectedIds.size
+
                 setState {
                     copy(
                         isReviewTrashSheetOpen = false,
-                        trashedPhotos = trashedPhotos.filterNot { it.id in toDeleteIds }
+                        trashedPhotos = emptyList(),
+                        keptPhotos = keptPhotos + unselectedPhotos
                     )
                 }
+
                 viewModelScope.launch {
-                    photoRepository.confirmDeletion(event.selectedPhotoIds)
-                    emitSideEffect(SwipeUiSideEffect.ShowToast("🗑️ ${count}장의 사진이 완전히 삭제되었습니다."))
+                    if (event.selectedPhotoIds.isNotEmpty()) {
+                        photoRepository.confirmDeletion(event.selectedPhotoIds)
+                    }
+                    if (unselectedIds.isNotEmpty()) {
+                        photoRepository.restoreFromTrash(unselectedIds)
+                    }
+
+                    val message = when {
+                        deleteCount > 0 && keptCount > 0 -> "🗑️ ${deleteCount}장 삭제 완료 (${keptCount}장은 안전하게 보관되었습니다)"
+                        deleteCount > 0 -> "🗑️ ${deleteCount}장의 사진이 완전히 삭제되었습니다."
+                        else -> "↩️ ${keptCount}장의 사진이 보관 목록으로 안전하게 복원되었습니다."
+                    }
+                    emitSideEffect(SwipeUiSideEffect.ShowToast(message))
+                }
+            }
+
+            is SwipeUiEvent.CancelTrashForPhotos -> {
+                val cancelIds = event.photoIds.toSet()
+                val restoredPhotos = uiState.value.trashedPhotos.filter { it.id in cancelIds }
+                val remainingTrashed = uiState.value.trashedPhotos.filterNot { it.id in cancelIds }
+
+                setState {
+                    copy(
+                        trashedPhotos = remainingTrashed,
+                        keptPhotos = keptPhotos + restoredPhotos,
+                        isReviewTrashSheetOpen = remainingTrashed.isNotEmpty()
+                    )
+                }
+
+                viewModelScope.launch {
+                    photoRepository.restoreFromTrash(event.photoIds)
+                    emitSideEffect(SwipeUiSideEffect.ShowToast("↩️ ${restoredPhotos.size}장의 사진이 보관 목록으로 복원되었습니다."))
                 }
             }
 

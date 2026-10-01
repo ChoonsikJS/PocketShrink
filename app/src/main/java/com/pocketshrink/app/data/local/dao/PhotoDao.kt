@@ -26,14 +26,50 @@ interface PhotoDao {
     @Query("SELECT * FROM photos WHERE (bucket_id = :bucketId OR (:folderName IS NOT NULL AND bucket_name = :folderName)) AND is_trash_pending = 0 AND is_archived = 0 ORDER BY date_taken_epoch_ms DESC LIMIT :limit")
     suspend fun getRecentActivePhotosByBucket(bucketId: String, folderName: String? = null, limit: Int = 150): List<PhotoEntity>
 
-    @Query("SELECT * FROM photos WHERE bucket_id = :bucketId AND is_trash_pending = 0 AND is_archived = 0 ORDER BY date_taken_epoch_ms DESC")
-    fun getPhotosByBucketPaging(bucketId: String): PagingSource<Int, PhotoEntity>
+    @Query("""
+        SELECT * FROM photos 
+        WHERE (
+            bucket_id = :bucketId 
+            OR (:folderName IS NOT NULL AND :folderName != '' AND (
+                bucket_name = :folderName 
+                OR bucket_name LIKE '%' || :folderName || '%' 
+                OR file_path LIKE '%/' || :folderName || '/%'
+            ))
+        ) 
+        AND is_trash_pending = 0 
+        AND is_archived = 0 
+        ORDER BY date_taken_epoch_ms DESC
+    """)
+    fun getPhotosByBucketPaging(bucketId: String, folderName: String? = null): PagingSource<Int, PhotoEntity>
 
-    @Query("SELECT * FROM photos WHERE bucket_id = :bucketId AND is_trash_pending = 0 AND is_archived = 0 ORDER BY date_taken_epoch_ms DESC")
-    fun getPhotosByBucketFlow(bucketId: String): Flow<List<PhotoEntity>>
+    @Query("""
+        SELECT * FROM photos 
+        WHERE (
+            bucket_id = :bucketId 
+            OR (:folderName IS NOT NULL AND :folderName != '' AND (
+                bucket_name = :folderName 
+                OR bucket_name LIKE '%' || :folderName || '%' 
+                OR file_path LIKE '%/' || :folderName || '/%'
+            ))
+        ) 
+        AND is_trash_pending = 0 
+        AND is_archived = 0 
+        ORDER BY date_taken_epoch_ms DESC
+    """)
+    fun getPhotosByBucketFlow(bucketId: String, folderName: String? = null): Flow<List<PhotoEntity>>
 
-    @Query("SELECT * FROM photos WHERE bucket_id = :bucketId")
-    suspend fun getPhotosByBucket(bucketId: String): List<PhotoEntity>
+    @Query("""
+        SELECT * FROM photos 
+        WHERE (
+            bucket_id = :bucketId 
+            OR (:folderName IS NOT NULL AND :folderName != '' AND (
+                bucket_name = :folderName 
+                OR bucket_name LIKE '%' || :folderName || '%' 
+                OR file_path LIKE '%/' || :folderName || '/%'
+            ))
+        )
+    """)
+    suspend fun getPhotosByBucket(bucketId: String, folderName: String? = null): List<PhotoEntity>
 
     @Query("UPDATE photos SET bucket_id = :newBucketId, bucket_name = :newBucketName, file_path = :newFilePath WHERE media_store_id = :photoId")
     suspend fun updatePhotoBucket(photoId: Long, newBucketId: String, newBucketName: String, newFilePath: String)
@@ -55,6 +91,9 @@ interface PhotoDao {
 
     @Query("UPDATE photos SET is_trash_pending = :isPending WHERE media_store_id IN (:ids)")
     suspend fun updateTrashPendingStatus(ids: List<Long>, isPending: Boolean)
+
+    @Query("UPDATE photos SET is_trash_pending = 0, is_kept = 1 WHERE media_store_id IN (:ids)")
+    suspend fun restorePhotosFromTrash(ids: List<Long>)
 
     @Query("UPDATE photos SET is_kept = :isKept WHERE media_store_id IN (:ids)")
     suspend fun updatePhotoKeptStatus(ids: List<Long>, isKept: Boolean)

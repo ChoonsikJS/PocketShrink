@@ -26,6 +26,9 @@ class FolderOrganizerViewModel @Inject constructor(
 
     init {
         loadData()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { photoRepository.syncMediaStore() }
+        }
     }
 
     private fun loadData() {
@@ -152,7 +155,7 @@ class FolderOrganizerViewModel @Inject constructor(
 
             is FolderOrganizerUiEvent.CompressFolder -> {
                 viewModelScope.launch {
-                    val photos = photoRepository.getPhotosByBucket(event.folder.bucketId).firstOrNull() ?: emptyList()
+                    val photos = photoRepository.getPhotosByBucket(event.folder.bucketId, event.folder.bucketName).firstOrNull() ?: emptyList()
                     if (photos.isEmpty()) {
                         emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("압축할 사진이 없습니다."))
                     } else {

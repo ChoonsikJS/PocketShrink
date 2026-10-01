@@ -127,8 +127,11 @@ sealed class Screen(
         route = "folder_detail/{bucketId}?folderName={folderName}",
         title = "폴더 상세"
     ) {
-        fun createRoute(bucketId: String, folderName: String) =
-            "folder_detail/$bucketId?folderName=$folderName"
+        fun createRoute(bucketId: String, folderName: String): String {
+            val encodedBucketId = runCatching { java.net.URLEncoder.encode(bucketId, "UTF-8") }.getOrDefault(bucketId)
+            val encodedFolderName = runCatching { java.net.URLEncoder.encode(folderName, "UTF-8") }.getOrDefault(folderName)
+            return "folder_detail/$encodedBucketId?folderName=$encodedFolderName"
+        }
     }
 
     // ZIP 아카이브 내부 뷰어 화면
@@ -144,8 +147,11 @@ sealed class Screen(
         route = "folder_swipe_cleanup/{bucketId}?folderName={folderName}",
         title = "폴더 정리"
     ) {
-        fun createRoute(bucketId: String, folderName: String) =
-            "folder_swipe_cleanup/$bucketId?folderName=$folderName"
+        fun createRoute(bucketId: String, folderName: String): String {
+            val encodedBucketId = runCatching { java.net.URLEncoder.encode(bucketId, "UTF-8") }.getOrDefault(bucketId)
+            val encodedFolderName = runCatching { java.net.URLEncoder.encode(folderName, "UTF-8") }.getOrDefault(folderName)
+            return "folder_swipe_cleanup/$encodedBucketId?folderName=$encodedFolderName"
+        }
     }
 
     // 압축 보관함 전용 목록 화면

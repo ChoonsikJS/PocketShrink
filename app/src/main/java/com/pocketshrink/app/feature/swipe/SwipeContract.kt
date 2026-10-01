@@ -57,6 +57,7 @@ sealed interface SwipeUiEvent : UiEvent {
     data object OpenReviewTrashSheet : SwipeUiEvent
     data object DismissReviewTrashSheet : SwipeUiEvent
     data class ConfirmBatchDelete(val selectedPhotoIds: List<Long>) : SwipeUiEvent
+    data class CancelTrashForPhotos(val photoIds: List<Long>) : SwipeUiEvent
     data object OpenFolderAssignSheet : SwipeUiEvent
     data object DismissFolderAssignSheet : SwipeUiEvent
     data class AssignToFolder(val targetBucketId: String, val photo: Photo) : SwipeUiEvent

@@ -15,9 +15,9 @@ interface ArchiveRepository {
     fun getAllArchives(): Flow<List<Archive>>
 
     /**
-     * 특정 폴더에 속한 아카이브 목록 스트림
+     * 특정 폴더에 속한 아카이브 목록 스트림 (폴더명 폴백 지원)
      */
-    fun getArchivesByFolder(bucketId: String): Flow<List<Archive>>
+    fun getArchivesByFolder(bucketId: String, folderName: String? = null): Flow<List<Archive>>
 
     /**
      * 아카이브 내부 파일 엔트리 목록 스트림

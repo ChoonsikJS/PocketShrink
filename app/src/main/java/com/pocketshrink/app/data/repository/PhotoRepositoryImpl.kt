@@ -95,13 +95,96 @@ class PhotoRepositoryImpl @Inject constructor(
         }
     }
 
-    override fun getPhotosByBucket(bucketId: String): Flow<List<Photo>> {
+    override fun getPhotosByBucket(bucketId: String, folderName: String?): Flow<List<Photo>> {
         if (bucketId == "favorites_virtual") {
             return getFavoritePhotos()
         }
-        return database.photoDao().getPhotosByBucketFlow(bucketId).map { list ->
+        return database.photoDao().getPhotosByBucketFlow(bucketId, folderName).map { list ->
             list.map { it.toDomain() }
         }
+    }
+
+    override suspend fun syncFolderPhotos(bucketId: String, folderName: String?): AppResult<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            var syncedCount = 0
+            val folder = database.folderDao().getFolderById(bucketId)
+            val effectiveName = folderName ?: folder?.bucketName ?: ""
+            val effectiveRelPath = folder?.relativePath ?: ""
+
+            val targetDir = findPhysicalFolder(effectiveName, effectiveRelPath)
+            if (targetDir != null && targetDir.exists() && targetDir.isDirectory) {
+                val imageFiles = targetDir.listFiles()?.filter {
+                    !it.isDirectory && it.extension.lowercase() in listOf("jpg", "jpeg", "png", "webp", "gif")
+                } ?: emptyList()
+
+                if (imageFiles.isNotEmpty()) {
+                    val filePaths = imageFiles.map { it.absolutePath }.toTypedArray()
+                    // 1. Android MediaStore에 파일 스캔 요청
+                    MediaScannerConnection.scanFile(context, filePaths, null, null)
+
+                    // 2. Room DB에 누락된 사진 즉시 보충 (MediaStore 반영 지연 완충)
+                    val existingPhotos = database.photoDao().getPhotosByBucket(bucketId, effectiveName)
+                    val existingPaths = existingPhotos.map { it.filePath }.toSet()
+
+                    val newEntities = imageFiles.filter { it.absolutePath !in existingPaths }.map { file ->
+                        val fileUri = Uri.fromFile(file)
+                        val id = file.absolutePath.hashCode().toLong().let { if (it == Long.MIN_VALUE) 1L else Math.abs(it) }
+                        com.pocketshrink.app.data.local.entity.PhotoEntity(
+                            mediaStoreId = id,
+                            uriString = fileUri.toString(),
+                            filePath = file.absolutePath,
+                            fileName = file.name,
+                            bucketId = bucketId,
+                            bucketName = effectiveName.ifBlank { targetDir.name },
+                            sizeBytes = file.length(),
+                            width = 0,
+                            height = 0,
+                            mimeType = when (file.extension.lowercase()) {
+                                "png" -> "image/png"
+                                "webp" -> "image/webp"
+                                "gif" -> "image/gif"
+                                else -> "image/jpeg"
+                            },
+                            dateTakenEpochMs = file.lastModified(),
+                            dateModifiedEpochMs = file.lastModified(),
+                            isScreenshot = file.name.contains("screenshot", ignoreCase = true) || file.name.contains("스크린샷", ignoreCase = true),
+                            clusterHash = null,
+                            isTrashPending = false,
+                            isArchived = false,
+                            archiveId = null,
+                            isKept = false,
+                            isFavorite = false
+                        )
+                    }
+
+                    if (newEntities.isNotEmpty()) {
+                        database.photoDao().insertPhotos(newEntities)
+                        syncedCount = newEntities.size
+                    }
+
+                    // 폴더 엔티티 메타데이터(사진 수, 커버 등)도 실측 갱신
+                    if (folder != null) {
+                        val totalPhotos = existingPhotos.size + newEntities.size
+                        val totalBytes = existingPhotos.sumOf { it.sizeBytes } + newEntities.sumOf { it.sizeBytes }
+                        val coverUri = existingPhotos.firstOrNull()?.uriString ?: newEntities.firstOrNull()?.uriString
+                        database.folderDao().insertFolder(
+                            folder.copy(
+                                photoCount = totalPhotos,
+                                totalSizeBytes = totalBytes,
+                                coverPhotoUri = coverUri ?: folder.coverPhotoUri
+                            )
+                        )
+                    }
+                }
+            }
+
+            // 전체 MediaStore 동기화도 후속 백그라운드 수행
+            syncMediaStore()
+            syncedCount
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Error(com.pocketshrink.app.core.common.result.AppException.GeneralException(it)) }
+        )
     }
 
     override suspend fun movePhotoToBucket(
@@ -289,6 +372,11 @@ class PhotoRepositoryImpl @Inject constructor(
         isPending: Boolean
     ): AppResult<Unit> {
         database.photoDao().updateTrashPendingStatus(photoIds, isPending)
+        return AppResult.Success(Unit)
+    }
+
+    override suspend fun restoreFromTrash(photoIds: List<Long>): AppResult<Unit> {
+        database.photoDao().restorePhotosFromTrash(photoIds)
         return AppResult.Success(Unit)
     }
 
@@ -533,70 +621,73 @@ class PhotoRepositoryImpl @Inject constructor(
         )
         val extStorage = Environment.getExternalStorageDirectory()
 
-        for (rootDir in rootDirs) {
-            if (!rootDir.exists() || !rootDir.isDirectory) continue
-
-            // 1단계: 루트 디렉토리 자체에 직접 이미지가 있는 경우에만 추가
-            val rootRelPath = rootDir.relativeToOrNull(extStorage)?.path ?: rootDir.name
-            val hasDirectImages = rootDir.listFiles()?.any { 
+        fun inspectAndRegisterFolder(dir: File, relPath: String) {
+            val imageFiles = dir.listFiles()?.filter {
                 !it.isDirectory && it.extension.lowercase() in listOf("jpg", "jpeg", "png", "webp", "gif")
-            } == true
-            if (hasDirectImages && scannedFolders.none { it.bucketName.equals(rootDir.name, ignoreCase = true) || it.relativePath.equals(rootRelPath, ignoreCase = true) }) {
-                val rootBucketId = "media_${Math.abs(rootDir.absolutePath.hashCode())}"
+            } ?: emptyList()
+
+            val existing = scannedFolders.firstOrNull {
+                it.bucketName.equals(dir.name, ignoreCase = true) ||
+                it.relativePath.equals(relPath, ignoreCase = true) ||
+                it.relativePath.equals(dir.absolutePath, ignoreCase = true)
+            }
+
+            if (existing != null) {
+                // 이미 MediaStore에서 감지되었으나 사진 수가 0인 경우 실제 디스크 실측값으로 보정
+                if (existing.photoCount == 0 && imageFiles.isNotEmpty()) {
+                    val index = scannedFolders.indexOf(existing)
+                    if (index >= 0) {
+                        scannedFolders[index] = existing.copy(
+                            photoCount = imageFiles.size,
+                            totalSizeBytes = imageFiles.sumOf { it.length() },
+                            coverPhotoUri = existing.coverPhotoUri ?: imageFiles.firstOrNull()?.let { Uri.fromFile(it).toString() }
+                        )
+                    }
+                }
+            } else if (imageFiles.isNotEmpty() || dir.listFiles()?.any { it.isDirectory } == true) {
+                val bucketId = "media_${Math.abs(dir.absolutePath.hashCode())}"
+                val cover = imageFiles.firstOrNull()?.let { Uri.fromFile(it).toString() }
                 scannedFolders.add(
                     Folder(
-                        bucketId = rootBucketId,
-                        bucketName = rootDir.name,
-                        relativePath = rootRelPath,
-                        photoCount = 0,
-                        totalSizeBytes = 0L,
-                        coverPhotoUri = null
+                        bucketId = bucketId,
+                        bucketName = dir.name,
+                        relativePath = relPath,
+                        photoCount = imageFiles.size,
+                        totalSizeBytes = imageFiles.sumOf { it.length() },
+                        coverPhotoUri = cover
                     )
                 )
             }
 
+            // 발견된 실제 이미지 파일들을 Android MediaScanner에 등록하여 색인 유도
+            if (imageFiles.isNotEmpty()) {
+                runCatching {
+                    MediaScannerConnection.scanFile(
+                        context,
+                        imageFiles.map { it.absolutePath }.toTypedArray(),
+                        null,
+                        null
+                    )
+                }
+            }
+        }
+
+        for (rootDir in rootDirs) {
+            if (!rootDir.exists() || !rootDir.isDirectory) continue
+
+            // 1단계: 루트 디렉토리
+            val rootRelPath = rootDir.relativeToOrNull(extStorage)?.path ?: rootDir.name
+            inspectAndRegisterFolder(rootDir, rootRelPath)
+
             // 2단계: 하위 폴더들 (예: Pictures/1, DCIM/Camera, Download/Telegram 등)
             rootDir.listFiles()?.filter { it.isDirectory }?.forEach { subDir ->
                 val subRelPath = subDir.relativeToOrNull(extStorage)?.path ?: "${rootDir.name}/${subDir.name}"
-                val exists = scannedFolders.any { 
-                    it.bucketName.equals(subDir.name, ignoreCase = true) || 
-                    it.relativePath.equals(subRelPath, ignoreCase = true) ||
-                    it.relativePath.equals(subDir.absolutePath, ignoreCase = true)
-                }
-                if (!exists) {
-                    val bucketId = "media_${Math.abs(subDir.absolutePath.hashCode())}"
-                    scannedFolders.add(
-                        Folder(
-                            bucketId = bucketId,
-                            bucketName = subDir.name,
-                            relativePath = subRelPath,
-                            photoCount = 0,
-                            totalSizeBytes = 0L,
-                            coverPhotoUri = null
-                        )
-                    )
-                }
+                inspectAndRegisterFolder(subDir, subRelPath)
 
                 // 3단계: 하위의 하위 폴더들까지
                 subDir.listFiles()?.filter { it.isDirectory }?.forEach { deepDir ->
                     val deepRelPath = deepDir.relativeToOrNull(extStorage)?.path ?: "${subRelPath}/${deepDir.name}"
-                    val deepExists = scannedFolders.any {
-                        it.bucketName.equals(deepDir.name, ignoreCase = true) ||
-                        it.relativePath.equals(deepRelPath, ignoreCase = true)
-                    }
-                    if (!deepExists) {
-                        val deepBucketId = "media_${Math.abs(deepDir.absolutePath.hashCode())}"
-                        scannedFolders.add(
-                            Folder(
-                                bucketId = deepBucketId,
-                                bucketName = deepDir.name,
-                                relativePath = deepRelPath,
-                                photoCount = 0,
-                                totalSizeBytes = 0L,
-                                coverPhotoUri = null
-                            )
-                        )
-                    }
+                    inspectAndRegisterFolder(deepDir, deepRelPath)
                 }
             }
         }

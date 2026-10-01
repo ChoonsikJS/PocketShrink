@@ -25,9 +25,14 @@ interface PhotoRepository {
     fun getFavoritePhotos(): Flow<List<Photo>>
 
     /**
-     * 특정 폴더의 사진 목록 스트림
+     * 특정 폴더의 사진 목록 스트림 (bucketId 및 폴더명 폴백 지원)
      */
-    fun getPhotosByBucket(bucketId: String): Flow<List<Photo>>
+    fun getPhotosByBucket(bucketId: String, folderName: String? = null): Flow<List<Photo>>
+
+    /**
+     * 특정 폴더 내 사진 및 디스크 파일 동기화
+     */
+    suspend fun syncFolderPhotos(bucketId: String, folderName: String? = null): AppResult<Int>
 
     /**
      * 사진을 새 폴더/버킷으로 이동(지정)
@@ -88,6 +93,11 @@ interface PhotoRepository {
      * 보관(Keep) 상태 갱신
      */
     suspend fun updatePhotoKeptStatus(photoIds: List<Long>, isKept: Boolean): AppResult<Unit>
+
+    /**
+     * 삭제 대기에서 제외(선택 취소)된 사진들을 안전 보관(Keep) 상태로 복원
+     */
+    suspend fun restoreFromTrash(photoIds: List<Long>): AppResult<Unit>
 
     /**
      * 폴더 및 내부 사진 영구 삭제 (보관된 아카이브가 있을 경우 backup으로 자동 안전 이동 후 아카이브 이름 목록 반환)

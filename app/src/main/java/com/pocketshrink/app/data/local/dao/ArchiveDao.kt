@@ -11,11 +11,20 @@ interface ArchiveDao {
     @Query("SELECT * FROM archives ORDER BY created_at_epoch_ms DESC")
     fun getAllArchivesFlow(): Flow<List<ArchiveEntity>>
 
-    @Query("SELECT * FROM archives WHERE bucket_id = :bucketId ORDER BY created_at_epoch_ms DESC")
-    fun getArchivesByFolderFlow(bucketId: String): Flow<List<ArchiveEntity>>
+    @Query("""
+        SELECT * FROM archives 
+        WHERE bucket_id = :bucketId 
+        OR (:folderName IS NOT NULL AND :folderName != '' AND bucket_name = :folderName) 
+        ORDER BY created_at_epoch_ms DESC
+    """)
+    fun getArchivesByFolderFlow(bucketId: String, folderName: String? = null): Flow<List<ArchiveEntity>>
 
-    @Query("SELECT * FROM archives WHERE bucket_id = :bucketId")
-    suspend fun getArchivesByBucket(bucketId: String): List<ArchiveEntity>
+    @Query("""
+        SELECT * FROM archives 
+        WHERE bucket_id = :bucketId 
+        OR (:folderName IS NOT NULL AND :folderName != '' AND bucket_name = :folderName)
+    """)
+    suspend fun getArchivesByBucket(bucketId: String, folderName: String? = null): List<ArchiveEntity>
 
     @Query("SELECT * FROM archives WHERE file_name = :fileName OR absolute_path = :path OR absolute_path LIKE '%' || :fileName LIMIT 1")
     suspend fun findArchiveByFile(fileName: String, path: String): ArchiveEntity?

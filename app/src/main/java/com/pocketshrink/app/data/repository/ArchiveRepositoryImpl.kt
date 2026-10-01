@@ -87,8 +87,8 @@ class ArchiveRepositoryImpl @Inject constructor(
         }
     }
 
-    override fun getArchivesByFolder(bucketId: String): Flow<List<Archive>> {
-        return database.archiveDao().getArchivesByFolderFlow(bucketId).map { list ->
+    override fun getArchivesByFolder(bucketId: String, folderName: String?): Flow<List<Archive>> {
+        return database.archiveDao().getArchivesByFolderFlow(bucketId, folderName).map { list ->
             list.map { it.toDomain() }
         }
     }
