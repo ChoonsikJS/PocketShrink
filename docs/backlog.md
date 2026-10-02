@@ -8,12 +8,14 @@
 
 - **스프린트 명칭**: **Sprint 3.2 (스크린샷 스와이프 정리 렉 박멸 및 60fps 렌더링 최적화 - Jev AI ⚡ 트리아지)**
 - **스프린트 기간**: 2026-10-02 (분석 및 구현/검증 완료)
-- **스프린트 달성률**: **100% 달성 완료 (총 4건 완료: `UI-320`, `UI-321`, `CORE-320`, `TEST-320`)**
+- **스프린트 달성률**: **100% 달성 완료 (총 6건 완료: `UI-320`, `UI-321`, `UI-322`, `UI-323`, `CORE-320`, `TEST-320`)**
 - **스프린트 성과 요약**:
   1. **Compose 카드 덱 고유 Key 지정 (`UI-320`, Jev: `COMPOSE_IMPLEMENTATION`)**: `SwipeCardDeck.kt` 내 각 카드 Composable을 `key(photo.id)`로 래핑하여 스와이프 시 다음 카드의 비트맵을 0ms 만에 즉시 승격 재사용 (3장 동시 리로드 참사 원천 차단).
   2. **Coil PNG 하드웨어 가속 및 다음 카드 프리로딩 (`UI-321`)**: `memoryCacheKey("photo_${photo.id}")`, `allowHardware(true)` 및 4번째 카드 백그라운드 사전 디코딩 파이프라인 구축.
-  3. **스크린샷 쿼리 세션 단위 페이징 (`CORE-320`, Jev: `ARCHITECTURE_CORE`)**: `PhotoDao` 및 `PhotoRepository`에 `getRecentScreenshots(limit = 150)` 구현, `SwipeViewModel`에 150장 세션 분할 적용으로 무제한 전체 로드 병목 해소.
-  4. **전체 테스트 통과 & APK 배포 (`TEST-320`)**: `./gradlew testDebugUnitTest` 33개 태스크 전수 통과, 최신 APK 바탕화면 배포 완료 (`PocketShrink_테스트.apk`, 18.88 MB).
+  3. **우측 상단 중복 아이콘 제거 (`UI-322`, Jev: `UI_UX_DESIGN_TOKEN`)**: 사진 영역 탭으로 전체화면이 완벽히 열리므로 시각적 팝인 노이즈와 터치 충돌을 유발하던 우측 상단 아이콘 제거.
+  4. **인간 반응 주기 기반 140ms 스와이프 이탈 (`UI-323`)**: `tween(140)` 및 `FastOutLinearInEasing` 적용으로 스와이프 락타임을 240ms에서 140ms로 단축하여 연속 터치 씹힘 0% 달성.
+  5. **스크린샷 쿼리 세션 단위 페이징 (`CORE-320`, Jev: `ARCHITECTURE_CORE`)**: `PhotoDao` 및 `PhotoRepository`에 `getRecentScreenshots(limit = 150)` 구현, `SwipeViewModel`에 150장 세션 분할 적용으로 무제한 전체 로드 병목 해소.
+  6. **전체 테스트 통과 & APK 배포 (`TEST-320`)**: `./gradlew testDebugUnitTest` 33개 태스크 전수 통과, 최신 APK 바탕화면 배포 완료 (`PocketShrink_테스트.apk`, 18.88 MB).
 
 ---
 

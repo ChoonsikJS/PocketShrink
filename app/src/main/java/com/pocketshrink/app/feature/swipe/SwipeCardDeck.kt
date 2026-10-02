@@ -28,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -242,22 +241,31 @@ fun SwipeCardDeck(
                                                 onDragEnd = {
                                                     coroutineScope.launch {
                                                         when {
-                                                            // 우측 스와이프 (보관)
+                                                            // 우측 스와이프 (보관) - 140ms 고속 퇴장
                                                             offsetX.value >= horizontalThresholdPx -> {
                                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                offsetX.animateTo(screenWidthPx * 1.5f, tween(240))
+                                                                offsetX.animateTo(
+                                                                    targetValue = screenWidthPx * 1.5f,
+                                                                    animationSpec = tween(durationMillis = 140, easing = androidx.compose.animation.core.FastOutLinearInEasing)
+                                                                )
                                                                 onSwipeRight(photo)
                                                             }
-                                                            // 좌측 스와이프 (삭제)
+                                                            // 좌측 스와이프 (삭제) - 140ms 고속 퇴장
                                                             offsetX.value <= -horizontalThresholdPx -> {
                                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                offsetX.animateTo(-screenWidthPx * 1.5f, tween(240))
+                                                                offsetX.animateTo(
+                                                                    targetValue = -screenWidthPx * 1.5f,
+                                                                    animationSpec = tween(durationMillis = 140, easing = androidx.compose.animation.core.FastOutLinearInEasing)
+                                                                )
                                                                 onSwipeLeft(photo)
                                                             }
-                                                            // 상단 스와이프 (폴더 이동)
+                                                            // 상단 스와이프 (폴더 이동) - 140ms 고속 퇴장
                                                             offsetY.value <= verticalThresholdPx && abs(offsetY.value) > abs(offsetX.value) -> {
                                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                offsetY.animateTo(-screenWidthPx * 1.5f, tween(240))
+                                                                offsetY.animateTo(
+                                                                    targetValue = -screenWidthPx * 1.5f,
+                                                                    animationSpec = tween(durationMillis = 140, easing = androidx.compose.animation.core.FastOutLinearInEasing)
+                                                                )
                                                                 onSwipeUp(photo)
                                                             }
                                                             // 복귀 (Snap Back)
@@ -341,25 +349,6 @@ private fun PhotoCardContent(
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()
         )
-
-        // 1-1. 전체화면 확대 버튼 (우측 상단 뱃지)
-        if (onPhotoClick != null) {
-            IconButton(
-                onClick = { onPhotoClick(photo) },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(10.dp)
-                    .size(36.dp)
-                    .background(Color.Black.copy(alpha = 0.55f), CircleShape)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Fullscreen,
-                    contentDescription = "전체화면 보기",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
 
         // 2. 하단 그라디언트 딤 및 메타데이터 정보 바
         CardMetadataBar(
