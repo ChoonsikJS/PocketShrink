@@ -324,7 +324,26 @@
 
 ---
 
-### 16. Future Backlog (P2 Future Enhancements) 🚀
+### 16. Sprint 3.1: Zero-Latency Core Sync & Brand Identity System 🚀 (실행 대기 Ready)
+
+사장님-코어엔지니어(`ae3dcce7`) 및 사장님-디자이너(`9b2a933c`) 심층 세션을 종합하여 수립된 마스터 스프린트:
+
+| Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 파일 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`CORE-310`**| **P0** | Core/DB      | `android_core_dev` | **Room DB `last_scanned_session_id` 컬럼 추가 및 O(1) 원자적 삭제 동기화**: SQLite 999 파라미터 한도 크래시(`FIX-304`) 원천 박멸 (`PhotoEntity.kt`, `PhotoDao.kt`, `AppDatabase.kt`) | **Ready** 📋 |
+| **`CORE-311`**| **P0** | Core/Sync    | `android_core_dev` | **2단계 제로 레이턴시 무중단 동기화 엔진**: Step 1 최근 30장 선제 캐시 방출 ➔ Step 2 백그라운드 델타 스캔 (`MediaStoreScanner.kt`, `PhotoRepositoryImpl.kt`, `CleanupHubViewModel.kt`) | **Ready** 📋 |
+| **`CORE-312`**| **P0** | Core/Folder  | `android_core_dev` | **폴더 사진 수 실측 카운팅 동기화 (`FIX-305`)**: 겉면 0장 표기 버그 해결 및 디스크 실측 1:1 매핑 (`PhotoRepositoryImpl.kt`) | **Ready** 📋 |
+| **`UI-310`**  | **P0** | UI/Motion    | `ui_ux_designer`<br>`android_ui_dev` | **슈링크 프레임 스프링 팝 로딩 화면 구현 (`FEAT-306`)**: 텍스트 없는 퓨어 블랙 + 세라믹 회백색 심볼 0.6초 스프링 팝 펄스 애니메이션 (`PocketShrinkLoadingScreen.kt`) | **Ready** 📋 |
+| **`UI-311`**  | **P0** | UI/Progress  | `ui_ux_designer`<br>`android_ui_dev` | **4dp 플로팅 캡슐 미니 프로그레스바 (`FEAT-307`)**: 상단 16dp 여백, 세라믹 회백색 ➔ 클린 민트 그라디언트 캡슐 바 (`FloatingCapsuleProgressBar.kt`, `SwipeCleanupScreen.kt`) | **Ready** 📋 |
+| **`RES-310`** | **P0** | UI/Asset     | `ui_ux_designer`<br>`android_ui_dev` | **퓨어 미니멀 Adaptive 앱 아이콘 리소스 구축 (`FEAT-308`)**: 딥 옵시디언 블랙 배경 + 세라믹 회백색 슈링크 프레임 벡터 (`ic_launcher_foreground.xml`, `ic_launcher_background.xml`) | **Ready** 📋 |
+| **`FEAT-303`**| **P1** | UI/Viewer    | `android_ui_dev` | **전체화면 사진 뷰어 우측 상단 '클립보드에 복사' 아이콘 탑재**: 상단 툴바에 복사 버튼 및 시스템 클립보드 즉시 저장 | **Ready** 📋 |
+| **`FEAT-301`**| **P1** | UI/Core      | `android_core_dev`<br>`android_ui_dev` | **스크린샷 정리 보관 사진 재노출 방지 (`is_kept`) 및 전용 보관함 뷰어 신설** | **Ready** 📋 |
+| **`FEAT-302`**| **P1** | UI/Album     | `ui_ux_designer`<br>`android_ui_dev` | **앨범 탭 상단 '보관된 사진' & '보관된 스크린샷' 모음 바 신설** | **Ready** 📋 |
+| **`REV-310`** | **P0** | QA/Review    | `code-reviewer` | **전체 단위 테스트 통과 및 실기기(Pixel 7 Pro) 런타임 무결성 검증** | **Ready** 📋 |
+
+---
+
+### 17. Future Backlog (P2 Future Enhancements) 🚀
 
 향후 고도화할 P2 태스크 목록입니다:
 
