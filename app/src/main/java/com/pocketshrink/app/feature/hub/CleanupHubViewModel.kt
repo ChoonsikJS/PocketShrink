@@ -315,9 +315,9 @@ class CleanupHubViewModel @Inject constructor(
 
             is CleanupHubUiEvent.DeletePhoto -> {
                 viewModelScope.launch {
-                    when (val res = photoRepository.setTrashPending(listOf(event.photo.id), true)) {
+                    when (val res = photoRepository.confirmDeletion(listOf(event.photo.id))) {
                         is com.pocketshrink.app.core.common.result.AppResult.Success -> {
-                            emitSideEffect(CleanupHubUiSideEffect.ShowToast("사진이 삭제되었습니다."))
+                            emitSideEffect(CleanupHubUiSideEffect.ShowToast("사진이 완전히 삭제되었습니다."))
                         }
                         is com.pocketshrink.app.core.common.result.AppResult.Error -> {
                             emitSideEffect(CleanupHubUiSideEffect.ShowToast("삭제 실패: ${res.exception.message}"))

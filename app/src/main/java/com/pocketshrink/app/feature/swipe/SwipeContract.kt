@@ -1,6 +1,5 @@
 package com.pocketshrink.app.feature.swipe
 
-import android.net.Uri
 import com.pocketshrink.app.core.common.base.UiEvent
 import com.pocketshrink.app.core.common.base.UiSideEffect
 import com.pocketshrink.app.core.common.base.UiState
@@ -69,5 +68,4 @@ sealed interface SwipeUiEvent : UiEvent {
 sealed interface SwipeUiSideEffect : UiSideEffect {
     data object NavigateBack : SwipeUiSideEffect
     data class ShowToast(val message: String) : SwipeUiSideEffect
-    data class LaunchSystemTrashRequest(val photoUris: List<Uri>) : SwipeUiSideEffect
 }

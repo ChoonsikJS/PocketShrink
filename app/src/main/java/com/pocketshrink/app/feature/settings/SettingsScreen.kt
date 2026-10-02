@@ -406,7 +406,7 @@ private fun ArchiveLocationDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ArchiveLocationMode.values().forEach { mode ->
+                ArchiveLocationMode.entries.forEach { mode ->
                     val isSelected = mode == currentMode
                     Surface(
                         shape = RoundedCornerShape(12.dp),

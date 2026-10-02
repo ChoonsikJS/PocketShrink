@@ -577,6 +577,8 @@ class ZipArchiveEngineImpl @Inject constructor(
                 if (!exists()) mkdirs()
             }
 
+            val successfullyRestoredEntries = mutableListOf<String>()
+
             targets.forEachIndexed { index, entryName ->
                 emit(ZipRestoreProgress.Progress(index + 1, targets.size, entryName))
 
@@ -600,10 +602,13 @@ class ZipArchiveEngineImpl @Inject constructor(
 
                 restoredUris.add(Uri.fromFile(destFile))
                 totalBytes += header.uncompressedSize
+                successfullyRestoredEntries.add(header.fileName)
+            }
 
-                // 🌟 복원된 사진은 ZIP 아카이브 내부에서 실물 엔트리 제거
+            // 🌟 복원된 사진은 루프 종료 후 1회의 일괄 트랜잭션으로 ZIP 엔트리 제거 (O(N) -> O(1) ZIP 재작성)
+            if (successfullyRestoredEntries.isNotEmpty()) {
                 runCatching {
-                    zipFile.removeFile(header.fileName)
+                    zipFile.removeFiles(successfullyRestoredEntries)
                 }
             }
 

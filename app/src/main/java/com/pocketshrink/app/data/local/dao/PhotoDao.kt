@@ -128,8 +128,8 @@ interface PhotoDao {
     @Query("DELETE FROM photos WHERE media_store_id NOT IN (:activeIds)")
     suspend fun deletePhotosNotIn(activeIds: List<Long>)
 
-    @Query("DELETE FROM photos WHERE last_scanned_session_id != :currentSessionId AND is_trash_pending = 0 AND is_archived = 0")
-    suspend fun deletePhotosNotScannedInSession(currentSessionId: Long): Int
+    @Query("DELETE FROM photos WHERE last_scanned_session_id != :currentSessionId AND last_scanned_session_id < :graceThreshold AND is_trash_pending = 0 AND is_archived = 0")
+    suspend fun deletePhotosNotScannedInSession(currentSessionId: Long, graceThreshold: Long): Int
 
     @Query("UPDATE photos SET last_scanned_session_id = :sessionId WHERE media_store_id IN (:ids)")
     suspend fun updateScanSessionId(ids: List<Long>, sessionId: Long)

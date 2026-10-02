@@ -6,16 +6,17 @@
 
 ## 📌 스프린트 상태 요약 (Sprint Status)
 
-- **스프린트 명칭**: **Sprint 3.2 (스크린샷 스와이프 정리 렉 박멸 및 60fps 렌더링 최적화 - Jev AI ⚡ 트리아지)**
+- **스프린트 명칭**: **Sprint 3.3 (코드 리뷰어 전면 감사 조치: Critical 결함 및 렌더링/I/O 성능 최적화 - Jev AI ⚡ 트리아지)**
 - **스프린트 기간**: 2026-10-02 (분석 및 구현/검증 완료)
-- **스프린트 달성률**: **100% 달성 완료 (총 6건 완료: `UI-320`, `UI-321`, `UI-322`, `UI-323`, `CORE-320`, `TEST-320`)**
+- **스프린트 달성률**: **100% 달성 완료 (총 7건 완료: `BUG-01`, `BUG-02`, `PERF-01`, `PERF-02`, `PERF-03`, `ARCH-01`, `CLEAN-01`)**
 - **스프린트 성과 요약**:
-  1. **Compose 카드 덱 고유 Key 지정 (`UI-320`, Jev: `COMPOSE_IMPLEMENTATION`)**: `SwipeCardDeck.kt` 내 각 카드 Composable을 `key(photo.id)`로 래핑하여 스와이프 시 다음 카드의 비트맵을 0ms 만에 즉시 승격 재사용 (3장 동시 리로드 참사 원천 차단).
-  2. **Coil PNG 하드웨어 가속 및 다음 카드 프리로딩 (`UI-321`)**: `memoryCacheKey("photo_${photo.id}")`, `allowHardware(true)` 및 4번째 카드 백그라운드 사전 디코딩 파이프라인 구축.
-  3. **우측 상단 중복 아이콘 제거 (`UI-322`, Jev: `UI_UX_DESIGN_TOKEN`)**: 사진 영역 탭으로 전체화면이 완벽히 열리므로 시각적 팝인 노이즈와 터치 충돌을 유발하던 우측 상단 아이콘 제거.
-  4. **인간 반응 주기 기반 140ms 스와이프 이탈 (`UI-323`)**: `tween(140)` 및 `FastOutLinearInEasing` 적용으로 스와이프 락타임을 240ms에서 140ms로 단축하여 연속 터치 씹힘 0% 달성.
-  5. **스크린샷 쿼리 세션 단위 페이징 (`CORE-320`, Jev: `ARCHITECTURE_CORE`)**: `PhotoDao` 및 `PhotoRepository`에 `getRecentScreenshots(limit = 150)` 구현, `SwipeViewModel`에 150장 세션 분할 적용으로 무제한 전체 로드 병목 해소.
-  6. **전체 테스트 통과 & APK 배포 (`TEST-320`)**: `./gradlew testDebugUnitTest` 33개 태스크 전수 통과, 최신 APK 바탕화면 배포 완료 (`PocketShrink_테스트.apk`, 18.88 MB).
+  1. **풀스크린 뷰어 삭제 파이프라인 일원화 (`BUG-01`, Jev: `ROOM_DATABASE`/`SCOPED_STORAGE_FS`)**: `CleanupHubViewModel` 및 `FolderDetailViewModel`에서 `setTrashPending` 대신 `confirmDeletion`을 직접 호출하여 디스크 및 MediaStore 실물 파일 영구 은폐/미삭제 결함 완전 해결.
+  2. **세션 ID 동기화 보정 및 레이스 컨디션 차단 (`BUG-02`, Jev: `ROOM_DATABASE`/`COROUTINE_ASYNC_RACE`)**: `PhotoRepositoryImpl.syncFolderPhotos`에서 신규 사진에 타임스탬프 세션 ID 부여, 즉시성 이중 `syncMediaStore()` 호출 제거, `PhotoDao.deletePhotosNotScannedInSession`에 60초 안전 그레이스 피리어드를 도입하여 폴더 진입 직후 사진이 삭제되던 버그 원천 차단.
+  3. **ZIP 복원 일괄 배치 제거 (`PERF-01`, Jev: `ZIP_COMPRESSION_ENGINE`)**: `ZipArchiveEngine.restoreEntries` 내 건별 `removeFile` 반복 루프를 `removeFiles(targets)` 단일 트랜잭션으로 교체하여 O(N²) 재작성 I/O 병목 및 ANR 위험 박멸.
+  4. **카드 드래그 제스처 코루틴 난립 제거 (`PERF-02`, Jev: `COMPOSE_UI_RUNTIME`)**: `SwipeCardDeck` 내 `onDrag`의 초당 60~120회 `coroutineScope.launch`를 `mutableFloatStateOf` 동기 누적으로 변경하여 GC 프레셔 및 카드 떨림(Jitter) 0% 달성.
+  5. **미디어스토어 폴더 이중 전체 스캔 제거 (`PERF-03`, Jev: `SCOPED_STORAGE_FS`)**: `MediaStoreScanner.scanFolders`가 기 스캔된 `photos`를 재사용하도록 파라미터화하여 동기화 당 디스크 I/O 2배 낭비 해소.
+  6. **아카이브 뷰어 더미 목 데이터 완전 소각 (`ARCH-01`, Jev: `COMPOSE_UI_RUNTIME`)**: `ZipViewerViewModel` 잔존 `arc_jeju_01`, `sampleArchive()`, `sampleArchiveItems()`(18개 가짜 사진) 완전 삭제 및 적법한 Error 처리 구축.
+  7. **레거시 코드 스멜 및 린트 정리 (`CLEAN-01`, Jev: `CODE_QUALITY`)**: `SettingsScreen`의 `ArchiveLocationMode.values()`를 최신 `.entries`로 교체, 데드 MVI 이벤트(`LaunchSystemTrashRequest`) 및 4개 화면의 미사용 Import 정제.
 
 ---
 

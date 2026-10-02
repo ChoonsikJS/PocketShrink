@@ -228,9 +228,9 @@ class FolderDetailViewModel @Inject constructor(
 
             is FolderDetailUiEvent.DeletePhoto -> {
                 viewModelScope.launch {
-                    when (val res = photoRepository.setTrashPending(listOf(event.photo.id), true)) {
+                    when (val res = photoRepository.confirmDeletion(listOf(event.photo.id))) {
                         is com.pocketshrink.app.core.common.result.AppResult.Success -> {
-                            emitSideEffect(FolderDetailUiSideEffect.ShowToast("사진이 삭제되었습니다."))
+                            emitSideEffect(FolderDetailUiSideEffect.ShowToast("사진이 완전히 삭제되었습니다."))
                         }
                         is com.pocketshrink.app.core.common.result.AppResult.Error -> {
                             emitSideEffect(FolderDetailUiSideEffect.ShowToast("삭제 실패: ${res.exception.message}"))

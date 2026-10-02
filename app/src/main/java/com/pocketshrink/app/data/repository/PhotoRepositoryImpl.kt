@@ -163,7 +163,8 @@ class PhotoRepositoryImpl @Inject constructor(
                             isArchived = false,
                             archiveId = null,
                             isKept = false,
-                            isFavorite = false
+                            isFavorite = false,
+                            lastScannedSessionId = System.currentTimeMillis()
                         )
                     }
 
@@ -188,8 +189,6 @@ class PhotoRepositoryImpl @Inject constructor(
                 }
             }
 
-            // 전체 MediaStore 동기화도 후속 백그라운드 수행
-            syncMediaStore()
             syncedCount
         }.fold(
             onSuccess = { AppResult.Success(it) },
@@ -349,10 +348,14 @@ class PhotoRepositoryImpl @Inject constructor(
         }
         database.photoDao().insertPhotos(entities)
 
-        // O(1) 원자적 세션 정리: SQLite 999 파라미터 한도 초과 크래시(FIX-304) 완전 방지
-        database.photoDao().deletePhotosNotScannedInSession(currentSessionId)
+        // O(1) 원자적 세션 정리 (최근 60초 이내 폴더 스캔 사진 보호 그레이스 피리어드 적용으로 레이스 방지)
+        database.photoDao().deletePhotosNotScannedInSession(
+            currentSessionId = currentSessionId,
+            graceThreshold = currentSessionId - 60_000L
+        )
 
-        val foldersResult = mediaStoreScanner.scanFolders()
+        // 이미 스캔된 photos를 전달하여 MediaStore 이중 쿼리 병목(PERF-03) 원천 제거
+        val foldersResult = mediaStoreScanner.scanFolders(photos)
         if (foldersResult is AppResult.Success) {
             val scannedFolders = foldersResult.data.toMutableList()
             // 보조 스캔: 실제 물리 디렉토리가 존재하는 서브폴더 보존 및 실측값 보정

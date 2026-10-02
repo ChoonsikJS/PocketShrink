@@ -22,7 +22,7 @@ class ZipViewerViewModel @Inject constructor(
     initialState = ZipViewerUiState(isLoading = true)
 ) {
 
-    private val archiveId: String = savedStateHandle.get<String>("archiveId") ?: "arc_jeju_01"
+    private val archiveId: String = savedStateHandle.get<String>("archiveId").orEmpty()
 
     init {
         loadArchiveDetails()
@@ -36,18 +36,8 @@ class ZipViewerViewModel @Inject constructor(
             val targetArchive = directArchive ?: archives.find { it.archiveId == archiveId }
 
             if (targetArchive == null || targetArchive.itemCount == 0) {
-                if (archiveId == "arc_jeju_01") {
-                    val sample = sampleArchive()
-                    setState {
-                        copy(
-                            archive = sample,
-                            items = sampleArchiveItems(),
-                            isLoading = false
-                        )
-                    }
-                } else {
-                    emitSideEffect(ZipViewerUiSideEffect.NavigateBack)
-                }
+                emitSideEffect(ZipViewerUiSideEffect.ShowToast("아카이브 정보를 찾을 수 없습니다."))
+                emitSideEffect(ZipViewerUiSideEffect.NavigateBack)
                 return@launch
             }
 
@@ -192,34 +182,6 @@ class ZipViewerViewModel @Inject constructor(
                 emitSideEffect(ZipViewerUiSideEffect.NavigateBack)
             }
         }
-    }
-
-    private fun sampleArchive(): Archive = Archive(
-        archiveId = "arc_jeju_01",
-        fileName = "Jeju_Travel_archive_20260929.zip",
-        absolutePath = "/storage/emulated/0/Pictures/Jeju_Travel_archive_20260929.zip",
-        bucketId = "jeju_2026",
-        bucketName = "제주도 여행 (2026)",
-        originalTotalSizeBytes = 1_450_000_000L,
-        compressedSizeBytes = 420_000_000L,
-        compressionRatio = 0.71f,
-        itemCount = 142,
-        crc32Checksum = 0xABCD1234L
-    )
-
-    private fun sampleArchiveItems(): List<ArchiveItem> = (1..18).map { index ->
-        ArchiveItem(
-            archiveItemId = "item_$index",
-            archiveId = "arc_jeju_01",
-            entryName = "IMG_20260928_${140000 + index}.jpg",
-            uncompressedSizeBytes = (2_500_000L..6_800_000L).random(),
-            compressedSizeBytes = (700_000L..1_800_000L).random(),
-            crc32 = 0x12345678L + index,
-            mimeType = "image/jpeg",
-            width = 3000,
-            height = 4000,
-            dateTakenEpochMs = System.currentTimeMillis() - (index * 3600000L)
-        )
     }
 
     private fun extractEntriesFromZip(archivePath: String, archiveId: String): List<ArchiveItem> {

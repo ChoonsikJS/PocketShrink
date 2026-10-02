@@ -346,7 +346,6 @@ fun PocketShrinkNavHost(
                             is SwipeUiSideEffect.ShowToast -> {
                                 Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
                             }
-                            is SwipeUiSideEffect.LaunchSystemTrashRequest -> {}
                         }
                     }
                 }
@@ -374,7 +373,6 @@ fun PocketShrinkNavHost(
                             is SwipeUiSideEffect.ShowToast -> {
                                 Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
                             }
-                            is SwipeUiSideEffect.LaunchSystemTrashRequest -> {}
                         }
                     }
                 }
@@ -480,7 +478,6 @@ fun PocketShrinkNavHost(
                             is SwipeUiSideEffect.ShowToast -> {
                                 Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
                             }
-                            is SwipeUiSideEffect.LaunchSystemTrashRequest -> {}
                         }
                     }
                 }
@@ -519,7 +516,6 @@ fun PocketShrinkNavHost(
                             is SwipeUiSideEffect.ShowToast -> {
                                 Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
                             }
-                            is SwipeUiSideEffect.LaunchSystemTrashRequest -> {}
                         }
                     }
                 }

@@ -174,11 +174,14 @@ class MediaStoreScanner @Inject constructor(
     /**
      * 폴더(Bucket) 단위 목록 요약 스캔 (실제 사진 기반 100% 검출)
      */
-    suspend fun scanFolders(): AppResult<List<Folder>> = withContext(Dispatchers.IO) {
-        val photosResult = scanAllPhotos()
-        if (photosResult is AppResult.Error) return@withContext photosResult
-
-        val photos = (photosResult as AppResult.Success).data
+    suspend fun scanFolders(cachedPhotos: List<Photo>? = null): AppResult<List<Folder>> = withContext(Dispatchers.IO) {
+        val photos = if (cachedPhotos != null) {
+            cachedPhotos
+        } else {
+            val photosResult = scanAllPhotos()
+            if (photosResult is AppResult.Error) return@withContext photosResult
+            (photosResult as AppResult.Success).data
+        }
         val folderMap = photos.groupBy { it.bucketId }
 
         val folders = folderMap.map { (bucketId, bucketPhotos) ->

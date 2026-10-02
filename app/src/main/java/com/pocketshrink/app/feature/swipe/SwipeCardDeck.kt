@@ -136,11 +136,18 @@ fun SwipeCardDeck(
             val offsetX = remember(topPhoto.id) { Animatable(0f) }
             val offsetY = remember(topPhoto.id) { Animatable(0f) }
 
+            // 제스처 드래그 델타 누적 상태 (고빈도 코루틴 생성 원천 차단: PERF-02)
+            var dragDeltaX by remember(topPhoto.id) { androidx.compose.runtime.mutableFloatStateOf(0f) }
+            var dragDeltaY by remember(topPhoto.id) { androidx.compose.runtime.mutableFloatStateOf(0f) }
+
+            val totalOffsetX = offsetX.value + dragDeltaX
+            val totalOffsetY = offsetY.value + dragDeltaY
+
             // 임계치 도달 여부 햅틱 트리거 상태 기억
             var hasPassedThreshold by remember(topPhoto.id) { mutableStateOf(false) }
 
             // 현재 드래그 진행률 (0f ~ 1f)
-            val dragProgress = (abs(offsetX.value) / horizontalThresholdPx).coerceIn(0f, 1f)
+            val dragProgress = (abs(totalOffsetX) / horizontalThresholdPx).coerceIn(0f, 1f)
 
             // 다음 사진 백그라운드 사전 로드 (4번째 카드 사전 디코딩으로 스와이프 지연 0초 달성)
             val nextUpcomingPhoto = photos.getOrNull(3)
@@ -171,13 +178,13 @@ fun SwipeCardDeck(
 
                     // 뒤쪽 카드가 하단 버튼으로 내려가지 않도록 살짝 위쪽(-6dp)으로 스택
                     val translateY = if (isTopCard) {
-                        offsetY.value
+                        totalOffsetY
                     } else {
                         with(density) { ((-cardIndex * 6).dp.toPx() * (1f - dragProgress)) }
                     }
 
                     val rotation = if (isTopCard) {
-                        (offsetX.value / screenWidthPx) * 22f
+                        (totalOffsetX / screenWidthPx) * 22f
                     } else {
                         0f
                     }
@@ -198,7 +205,7 @@ fun SwipeCardDeck(
                             .width(cardWidth)
                             .height(cardHeight)
                             .graphicsLayer {
-                                translationX = if (isTopCard) offsetX.value else 0f
+                                translationX = if (isTopCard) totalOffsetX else 0f
                                 this.translationY = translateY
                                 scaleX = scale
                                 scaleY = scale
@@ -222,27 +229,32 @@ fun SwipeCardDeck(
                                                 },
                                                 onDrag = { change, dragAmount ->
                                                     change.consume()
-                                                    coroutineScope.launch {
-                                                        val newX = offsetX.value + dragAmount.x
-                                                        val newY = offsetY.value + dragAmount.y
-                                                        offsetX.snapTo(newX)
-                                                        offsetY.snapTo(newY)
+                                                    val newX = dragDeltaX + dragAmount.x
+                                                    val newY = dragDeltaY + dragAmount.y
+                                                    dragDeltaX = newX
+                                                    dragDeltaY = newY
 
-                                                        // 임계치 도달 시 햅틱 피드백
-                                                        val isExceeded = abs(newX) >= horizontalThresholdPx || newY <= verticalThresholdPx
-                                                        if (isExceeded && !hasPassedThreshold) {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                            hasPassedThreshold = true
-                                                        } else if (!isExceeded && hasPassedThreshold) {
-                                                            hasPassedThreshold = false
-                                                        }
+                                                    // 임계치 도달 시 햅틱 피드백
+                                                    val isExceeded = abs(newX) >= horizontalThresholdPx || newY <= verticalThresholdPx
+                                                    if (isExceeded && !hasPassedThreshold) {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        hasPassedThreshold = true
+                                                    } else if (!isExceeded && hasPassedThreshold) {
+                                                        hasPassedThreshold = false
                                                     }
                                                 },
                                                 onDragEnd = {
                                                     coroutineScope.launch {
+                                                        val finalX = totalOffsetX
+                                                        val finalY = totalOffsetY
+                                                        dragDeltaX = 0f
+                                                        dragDeltaY = 0f
+                                                        offsetX.snapTo(finalX)
+                                                        offsetY.snapTo(finalY)
+
                                                         when {
                                                             // 우측 스와이프 (보관) - 140ms 고속 퇴장
-                                                            offsetX.value >= horizontalThresholdPx -> {
+                                                            finalX >= horizontalThresholdPx -> {
                                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                                 offsetX.animateTo(
                                                                     targetValue = screenWidthPx * 1.5f,
@@ -251,7 +263,7 @@ fun SwipeCardDeck(
                                                                 onSwipeRight(photo)
                                                             }
                                                             // 좌측 스와이프 (삭제) - 140ms 고속 퇴장
-                                                            offsetX.value <= -horizontalThresholdPx -> {
+                                                            finalX <= -horizontalThresholdPx -> {
                                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                                 offsetX.animateTo(
                                                                     targetValue = -screenWidthPx * 1.5f,
@@ -260,7 +272,7 @@ fun SwipeCardDeck(
                                                                 onSwipeLeft(photo)
                                                             }
                                                             // 상단 스와이프 (폴더 이동) - 140ms 고속 퇴장
-                                                            offsetY.value <= verticalThresholdPx && abs(offsetY.value) > abs(offsetX.value) -> {
+                                                            finalY <= verticalThresholdPx && abs(finalY) > abs(finalX) -> {
                                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                                 offsetY.animateTo(
                                                                     targetValue = -screenWidthPx * 1.5f,
@@ -292,6 +304,22 @@ fun SwipeCardDeck(
                                                             }
                                                         }
                                                     }
+                                                },
+                                                onDragCancel = {
+                                                    coroutineScope.launch {
+                                                        val finalX = totalOffsetX
+                                                        val finalY = totalOffsetY
+                                                        dragDeltaX = 0f
+                                                        dragDeltaY = 0f
+                                                        offsetX.snapTo(finalX)
+                                                        offsetY.snapTo(finalY)
+                                                        launch {
+                                                            offsetX.animateTo(0f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow))
+                                                        }
+                                                        launch {
+                                                            offsetY.animateTo(0f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow))
+                                                        }
+                                                    }
                                                 }
                                             )
                                         }
@@ -300,8 +328,8 @@ fun SwipeCardDeck(
                     ) {
                         PhotoCardContent(
                             photo = photo,
-                            offsetX = if (isTopCard) offsetX.value else 0f,
-                            offsetY = if (isTopCard) offsetY.value else 0f,
+                            offsetX = if (isTopCard) totalOffsetX else 0f,
+                            offsetY = if (isTopCard) totalOffsetY else 0f,
                             horizontalThreshold = horizontalThresholdPx,
                             verticalThreshold = verticalThresholdPx,
                             onPhotoClick = if (isTopCard) onPhotoClick else null
