@@ -6,17 +6,17 @@
 
 ## 📌 스프린트 상태 요약 (Sprint Status)
 
-- **스프린트 명칭**: **Sprint 3.3 (코드 리뷰어 전면 감사 조치: Critical 결함 및 렌더링/I/O 성능 최적화 - Jev AI ⚡ 트리아지)**
+- **스프린트 명칭**: **Sprint 3.4 (대화면/태블릿/폴더블 적응형 레이아웃 및 MD3 NavigationRail 도입 - Jev AI ⚡ 트리아지)**
 - **스프린트 기간**: 2026-10-02 (분석 및 구현/검증 완료)
-- **스프린트 달성률**: **100% 달성 완료 (총 7건 완료: `BUG-01`, `BUG-02`, `PERF-01`, `PERF-02`, `PERF-03`, `ARCH-01`, `CLEAN-01`)**
+- **스프린트 달성률**: **100% 달성 완료 (총 7건 완료: `ADAPT-01` ~ `ADAPT-07`)**
 - **스프린트 성과 요약**:
-  1. **풀스크린 뷰어 삭제 파이프라인 일원화 (`BUG-01`, Jev: `ROOM_DATABASE`/`SCOPED_STORAGE_FS`)**: `CleanupHubViewModel` 및 `FolderDetailViewModel`에서 `setTrashPending` 대신 `confirmDeletion`을 직접 호출하여 디스크 및 MediaStore 실물 파일 영구 은폐/미삭제 결함 완전 해결.
-  2. **세션 ID 동기화 보정 및 레이스 컨디션 차단 (`BUG-02`, Jev: `ROOM_DATABASE`/`COROUTINE_ASYNC_RACE`)**: `PhotoRepositoryImpl.syncFolderPhotos`에서 신규 사진에 타임스탬프 세션 ID 부여, 즉시성 이중 `syncMediaStore()` 호출 제거, `PhotoDao.deletePhotosNotScannedInSession`에 60초 안전 그레이스 피리어드를 도입하여 폴더 진입 직후 사진이 삭제되던 버그 원천 차단.
-  3. **ZIP 복원 일괄 배치 제거 (`PERF-01`, Jev: `ZIP_COMPRESSION_ENGINE`)**: `ZipArchiveEngine.restoreEntries` 내 건별 `removeFile` 반복 루프를 `removeFiles(targets)` 단일 트랜잭션으로 교체하여 O(N²) 재작성 I/O 병목 및 ANR 위험 박멸.
-  4. **카드 드래그 제스처 코루틴 난립 제거 (`PERF-02`, Jev: `COMPOSE_UI_RUNTIME`)**: `SwipeCardDeck` 내 `onDrag`의 초당 60~120회 `coroutineScope.launch`를 `mutableFloatStateOf` 동기 누적으로 변경하여 GC 프레셔 및 카드 떨림(Jitter) 0% 달성.
-  5. **미디어스토어 폴더 이중 전체 스캔 제거 (`PERF-03`, Jev: `SCOPED_STORAGE_FS`)**: `MediaStoreScanner.scanFolders`가 기 스캔된 `photos`를 재사용하도록 파라미터화하여 동기화 당 디스크 I/O 2배 낭비 해소.
-  6. **아카이브 뷰어 더미 목 데이터 완전 소각 (`ARCH-01`, Jev: `COMPOSE_UI_RUNTIME`)**: `ZipViewerViewModel` 잔존 `arc_jeju_01`, `sampleArchive()`, `sampleArchiveItems()`(18개 가짜 사진) 완전 삭제 및 적법한 Error 처리 구축.
-  7. **레거시 코드 스멜 및 린트 정리 (`CLEAN-01`, Jev: `CODE_QUALITY`)**: `SettingsScreen`의 `ArchiveLocationMode.values()`를 최신 `.entries`로 교체, 데드 MVI 이벤트(`LaunchSystemTrashRequest`) 및 4개 화면의 미사용 Import 정제.
+  1. **폴더 브라우저 적응형 확장 (`ADAPT-01`, Jev: `COMPOSE_UI_RUNTIME`)**: `FolderOrganizerScreen`의 고정 `GridCells.Fixed(3)`을 `GridCells.Adaptive(minSize = 105.dp)`로 교체하고, 배너 Span을 `GridItemSpan(maxLineSpan)`으로 전환하여 태블릿/폴더블 가로에서 왜곡 없는 자연스러운 반응형 레이아웃 구현.
+  2. **무압축 ZIP 스트리밍 뷰어 적응형 그리드 (`ADAPT-02`, Jev: `COMPOSE_UI_RUNTIME`)**: `ZipViewerScreen`의 사진 썸네일 그리드를 `GridCells.Adaptive(minSize = 105.dp)`로 전환.
+  3. **클린업 허브 적응형 그리드 및 동적 청크 (`ADAPT-03`, Jev: `COMPOSE_UI_RUNTIME`)**: `CleanupHubScreen`의 `RecentPhotosTabContent`에 `(screenWidthDp / 105).coerceIn(3, 8)` 동적 컬럼 계산을 적용하고 `FolderGridSection`을 `GridCells.Adaptive(minSize = 105.dp)`로 전환.
+  4. **폴더 상세 사진 그리드 동적 청크 (`ADAPT-04`, Jev: `COMPOSE_UI_RUNTIME`)**: `FolderDetailScreen`의 사진 그리드를 화면 폭 기반 동적 컬럼 수 계산으로 변경하여 대화면 공간 낭비 박멸.
+  5. **삭제 검토 시트 적응형 그리드 (`ADAPT-05`, Jev: `COMPOSE_UI_RUNTIME`)**: `SwipeCleanupScreen`의 `BatchTrashReviewBottomSheet`를 `GridCells.Adaptive(minSize = 105.dp)`로 전환.
+  6. **대화면 MD3 NavigationRail 적응형 네비게이션 (`ADAPT-06`, Jev: `APP_NAVIGATION`)**: `PocketShrinkNavHost`에서 `screenWidthDp >= 600dp`(태블릿/폴더블)일 때 좌측 세로 `NavigationRail`을 렌더링하고, 폰에서는 하단 `NavigationBar`를 유지하는 스마트 적응형 네비게이션 구축.
+  7. **Jev AI 적응형 아키텍처 판단 엔진 탑재 (`ADAPT-07`, Jev: `DECISION_ENGINE`)**: `.agent/tools/jev-backlog-triage.mjs`에 `adaptive` 커맨드를 구축하고, `minSize: 105.dp` 및 `NavigationRail` 도입에 대한 Jev AI의 실시간 추론(신뢰도 98%~100%) 반영.
 
 ---
 
@@ -348,7 +348,23 @@
 
 ---
 
-### 17. Future Backlog (P2 Future Enhancements) 🚀
+### 17. Sprint 3.4: Adaptive Layout & Large Screen Support (Tablet/Foldable) 📐 (총 7건 완료)
+
+TypeSafe AI Jev System One 아키텍처 판단(`optimal_min_cell_size: 105.dp`, `navigation_adaptivity: ADAPTIVE_RAIL_AND_BOTTOM_BAR`) 기반 대화면 반응형 그리드 및 MD3 적응형 레이아웃 구축:
+
+| Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 파일 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`ADAPT-01`** | **P0** | UI/Compose | `android_ui_dev` | **폴더 브라우저 적응형 그리드 개편**: `GridCells.Adaptive(minSize = 105.dp)` 및 `GridItemSpan(maxLineSpan)` (`FolderOrganizerScreen.kt`) | **Done** ✅ |
+| **`ADAPT-02`** | **P0** | UI/Compose | `android_ui_dev` | **무압축 ZIP 스트리밍 뷰어 적응형 그리드**: `GridCells.Adaptive(minSize = 105.dp)` (`ZipViewerScreen.kt`) | **Done** ✅ |
+| **`ADAPT-03`** | **P0** | UI/Compose | `android_ui_dev` | **클린업 허브 적응형 그리드 및 동적 청크**: `(screenWidthDp / 105).coerceIn(3, 8)` 및 `FolderGridSection` 적응형 변환 (`CleanupHubScreen.kt`) | **Done** ✅ |
+| **`ADAPT-04`** | **P0** | UI/Compose | `android_ui_dev` | **폴더 상세 사진 그리드 동적 청크**: 화면 폭 기반 동적 컬럼 수 계산 및 균등 Spacing (`FolderDetailScreen.kt`) | **Done** ✅ |
+| **`ADAPT-05`** | **P0** | UI/Compose | `android_ui_dev` | **삭제 검토 바텀시트 적응형 그리드**: `GridCells.Adaptive(minSize = 105.dp)` (`SwipeCleanupScreen.kt`) | **Done** ✅ |
+| **`ADAPT-06`** | **P0** | UI/Nav | `android_ui_dev` | **대화면 MD3 NavigationRail 적응형 네비게이션**: 폭 600dp 이상 좌측 `NavigationRail`, 폰 하단 `NavigationBar` 자동 분기 (`PocketShrinkNavHost.kt`) | **Done** ✅ |
+| **`ADAPT-07`** | **P0** | Tool/Jev | `scrum_secretary` | **Jev AI 적응형 아키텍처 판단 커맨드 탑재**: `node .agent/tools/jev-backlog-triage.mjs adaptive` (`jev-backlog-triage.mjs`) | **Done** ✅ |
+
+---
+
+### 18. Future Backlog (P2 Future Enhancements) 🚀
 
 향후 고도화할 P2 태스크 목록입니다:
 

@@ -219,9 +219,9 @@ fun ZipViewerScreen(
                 .padding(paddingValues)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // 1. 무압축 스트리밍 썸네일 그리드
+                // 1. 무압축 스트리밍 썸네일 그리드 (적응형 레이아웃: 폰 3열 ~ 태블릿/폴더블 자동 확장)
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
+                    columns = GridCells.Adaptive(minSize = 105.dp),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 100.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),

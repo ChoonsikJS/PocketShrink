@@ -295,16 +295,16 @@ fun FolderOrganizerScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            // 폴더 및 ZIP 아카이브 그리드 (3열)
+            // 폴더 및 ZIP 아카이브 그리드 (적응형 레이아웃: 폰 3열 ~ 태블릿/폴더블 확장)
             LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
+                columns = GridCells.Adaptive(minSize = 105.dp),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 80.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 if (filteredFolders.isEmpty() && filteredArchives.isEmpty()) {
-                    item(span = { GridItemSpan(3) }) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -322,7 +322,7 @@ fun FolderOrganizerScreen(
                 } else {
                     // 🌟 Sprint 3.1 브랜드 아이덴티티: 보관된 사진 N장 모음 캡슐 배너 (FEAT-302)
                     if (uiState.keptPhotos.isNotEmpty()) {
-                        item(span = { GridItemSpan(3) }) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             KeptPhotosBanner(
                                 keptCount = uiState.keptPhotos.size,
                                 onClick = { isKeptViewerOpen = true }
@@ -332,7 +332,7 @@ fun FolderOrganizerScreen(
 
                     // 스택된 형태의 압축 보관함 축약 배너 (사진 폴더가 최상단에 보이도록 축약 표시)
                     if (filteredArchives.isNotEmpty()) {
-                        item(span = { GridItemSpan(3) }) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             StackedArchiveBanner(
                                 archiveCount = filteredArchives.size,
                                 totalSavedBytes = totalSavedBytes,

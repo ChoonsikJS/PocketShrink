@@ -62,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -88,6 +89,8 @@ fun FolderDetailScreen(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val columnCount = (screenWidthDp / 105).coerceIn(3, 8)
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var viewingPhotoIndex by remember { mutableStateOf<Int?>(null) }
 
@@ -236,7 +239,7 @@ fun FolderDetailScreen(
                             }
                         }
                     } else {
-                        val rows = uiState.photos.chunked(3)
+                        val rows = uiState.photos.chunked(columnCount)
                         items(rows) { rowPhotos ->
                             Row(
                                 modifier = Modifier
@@ -280,7 +283,7 @@ fun FolderDetailScreen(
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
                                                 .padding(6.dp)
-                                        ) {
+                                         ) {
                                             if (isSelected) {
                                                 Icon(
                                                     imageVector = Icons.Default.CheckCircle,
@@ -300,7 +303,7 @@ fun FolderDetailScreen(
                                     }
                                 }
                                 // 남은 칸 빈 박스로 채우기
-                                repeat(3 - rowPhotos.size) {
+                                repeat(columnCount - rowPhotos.size) {
                                     Spacer(modifier = Modifier.weight(1f))
                                 }
                             }

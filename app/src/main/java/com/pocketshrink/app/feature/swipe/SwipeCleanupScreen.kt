@@ -491,9 +491,9 @@ private fun BatchTrashReviewBottomSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 다중 선택 그리드
+            // 다중 선택 그리드 (적응형 레이아웃)
             LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
+                columns = GridCells.Adaptive(minSize = 105.dp),
                 contentPadding = PaddingValues(vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

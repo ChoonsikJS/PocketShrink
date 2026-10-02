@@ -67,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -301,6 +302,9 @@ private fun RecentPhotosTabContent(
     onStartCleanup: () -> Unit,
     onPhotoClick: (Int) -> Unit = {}
 ) {
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val columnCount = (screenWidthDp / 105).coerceIn(3, 8)
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -396,7 +400,7 @@ private fun RecentPhotosTabContent(
             )
         }
 
-        val rows = photos.chunked(3)
+        val rows = photos.chunked(columnCount)
         items(rows) { rowPhotos ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -420,7 +424,7 @@ private fun RecentPhotosTabContent(
                     }
                 }
                 // 빈 공간 채우기
-                repeat(3 - rowPhotos.size) {
+                repeat(columnCount - rowPhotos.size) {
                     Spacer(modifier = Modifier.weight(1f))
                 }
             }
@@ -547,7 +551,7 @@ private fun FolderGridTabContent(
         }
     } else {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
+            columns = GridCells.Adaptive(minSize = 105.dp),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
