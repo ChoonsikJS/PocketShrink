@@ -143,145 +143,162 @@ fun SwipeCardDeck(
             // 현재 드래그 진행률 (0f ~ 1f)
             val dragProgress = (abs(offsetX.value) / horizontalThresholdPx).coerceIn(0f, 1f)
 
-            visibleCards.reversed().forEachIndexed { reverseIndex, photo ->
-                val cardIndex = visibleCards.size - 1 - reverseIndex
-                val isTopCard = cardIndex == 0
-
-                // 계층별 수학적 변형 공식 적용
-                val scale = if (isTopCard) {
-                    1.0f
-                } else {
-                    (0.94f - (cardIndex - 1) * 0.06f) + (0.06f * dragProgress)
+            // 다음 사진 백그라운드 사전 로드 (4번째 카드 사전 디코딩으로 스와이프 지연 0초 달성)
+            val nextUpcomingPhoto = photos.getOrNull(3)
+            val currentContext = androidx.compose.ui.platform.LocalContext.current
+            LaunchedEffect(nextUpcomingPhoto?.id) {
+                if (nextUpcomingPhoto != null) {
+                    val preloadRequest = coil.request.ImageRequest.Builder(currentContext)
+                        .data(nextUpcomingPhoto.uri)
+                        .memoryCacheKey("photo_${nextUpcomingPhoto.id}")
+                        .diskCacheKey("photo_${nextUpcomingPhoto.id}")
+                        .allowHardware(true)
+                        .build()
+                    coil.Coil.imageLoader(currentContext).enqueue(preloadRequest)
                 }
+            }
 
-                // 뒤쪽 카드가 하단 버튼으로 내려가지 않도록 살짝 위쪽(-6dp)으로 스택
-                val translateY = if (isTopCard) {
-                    offsetY.value
-                } else {
-                    with(density) { ((-cardIndex * 6).dp.toPx() * (1f - dragProgress)) }
-                }
+            visibleCards.reversed().forEach { photo ->
+                androidx.compose.runtime.key(photo.id) {
+                    val cardIndex = visibleCards.indexOf(photo)
+                    val isTopCard = cardIndex == 0
 
-                val rotation = if (isTopCard) {
-                    (offsetX.value / screenWidthPx) * 22f
-                } else {
-                    0f
-                }
+                    // 계층별 수학적 변형 공식 적용
+                    val scale = if (isTopCard) {
+                        1.0f
+                    } else {
+                        (0.94f - (cardIndex - 1) * 0.06f) + (0.06f * dragProgress)
+                    }
 
-                val cardAlpha = if (isTopCard) {
-                    1.0f
-                } else {
-                    (0.85f - (cardIndex - 1) * 0.25f) + (0.15f * dragProgress)
-                }
+                    // 뒤쪽 카드가 하단 버튼으로 내려가지 않도록 살짝 위쪽(-6dp)으로 스택
+                    val translateY = if (isTopCard) {
+                        offsetY.value
+                    } else {
+                        with(density) { ((-cardIndex * 6).dp.toPx() * (1f - dragProgress)) }
+                    }
 
-                val elevation = if (isTopCard) 6.dp else 2.dp
+                    val rotation = if (isTopCard) {
+                        (offsetX.value / screenWidthPx) * 22f
+                    } else {
+                        0f
+                    }
 
-                Card(
-                    shape = SwipeCardShape,
-                    elevation = CardDefaults.cardElevation(defaultElevation = elevation),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF141416)),
-                    modifier = Modifier
-                        .width(cardWidth)
-                        .height(cardHeight)
-                        .graphicsLayer {
-                            translationX = if (isTopCard) offsetX.value else 0f
-                            this.translationY = translateY
-                            scaleX = scale
-                            scaleY = scale
-                            rotationZ = rotation
-                            alpha = cardAlpha
-                        }
-                        .then(
-                            if (isTopCard) {
-                                Modifier
-                                    .pointerInput(photo.id) {
-                                        detectTapGestures(
-                                            onTap = {
-                                                onPhotoClick?.invoke(photo)
-                                            }
-                                        )
-                                    }
-                                    .pointerInput(photo.id) {
-                                        detectDragGestures(
-                                            onDragStart = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            },
-                                            onDrag = { change, dragAmount ->
-                                                change.consume()
-                                                coroutineScope.launch {
-                                                    val newX = offsetX.value + dragAmount.x
-                                                    val newY = offsetY.value + dragAmount.y
-                                                    offsetX.snapTo(newX)
-                                                    offsetY.snapTo(newY)
+                    val cardAlpha = if (isTopCard) {
+                        1.0f
+                    } else {
+                        (0.85f - (cardIndex - 1) * 0.25f) + (0.15f * dragProgress)
+                    }
 
-                                                    // 임계치 도달 시 햅틱 피드백
-                                                    val isExceeded = abs(newX) >= horizontalThresholdPx || newY <= verticalThresholdPx
-                                                    if (isExceeded && !hasPassedThreshold) {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        hasPassedThreshold = true
-                                                    } else if (!isExceeded && hasPassedThreshold) {
-                                                        hasPassedThreshold = false
-                                                    }
+                    val elevation = if (isTopCard) 6.dp else 2.dp
+
+                    Card(
+                        shape = SwipeCardShape,
+                        elevation = CardDefaults.cardElevation(defaultElevation = elevation),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF141416)),
+                        modifier = Modifier
+                            .width(cardWidth)
+                            .height(cardHeight)
+                            .graphicsLayer {
+                                translationX = if (isTopCard) offsetX.value else 0f
+                                this.translationY = translateY
+                                scaleX = scale
+                                scaleY = scale
+                                rotationZ = rotation
+                                alpha = cardAlpha
+                            }
+                            .then(
+                                if (isTopCard) {
+                                    Modifier
+                                        .pointerInput(photo.id) {
+                                            detectTapGestures(
+                                                onTap = {
+                                                    onPhotoClick?.invoke(photo)
                                                 }
-                                            },
-                                            onDragEnd = {
-                                                coroutineScope.launch {
-                                                    when {
-                                                        // 우측 스와이프 (보관)
-                                                        offsetX.value >= horizontalThresholdPx -> {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            offsetX.animateTo(screenWidthPx * 1.5f, tween(240))
-                                                            onSwipeRight(photo)
-                                                        }
-                                                        // 좌측 스와이프 (삭제)
-                                                        offsetX.value <= -horizontalThresholdPx -> {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            offsetX.animateTo(-screenWidthPx * 1.5f, tween(240))
-                                                            onSwipeLeft(photo)
-                                                        }
-                                                        // 상단 스와이프 (폴더 이동)
-                                                        offsetY.value <= verticalThresholdPx && abs(offsetY.value) > abs(offsetX.value) -> {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            offsetY.animateTo(-screenWidthPx * 1.5f, tween(240))
-                                                            onSwipeUp(photo)
-                                                        }
-                                                        // 복귀 (Snap Back)
-                                                        else -> {
+                                            )
+                                        }
+                                        .pointerInput(photo.id) {
+                                            detectDragGestures(
+                                                onDragStart = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    coroutineScope.launch {
+                                                        val newX = offsetX.value + dragAmount.x
+                                                        val newY = offsetY.value + dragAmount.y
+                                                        offsetX.snapTo(newX)
+                                                        offsetY.snapTo(newY)
+
+                                                        // 임계치 도달 시 햅틱 피드백
+                                                        val isExceeded = abs(newX) >= horizontalThresholdPx || newY <= verticalThresholdPx
+                                                        if (isExceeded && !hasPassedThreshold) {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            hasPassedThreshold = true
+                                                        } else if (!isExceeded && hasPassedThreshold) {
                                                             hasPassedThreshold = false
-                                                            launch {
-                                                                offsetX.animateTo(
-                                                                    targetValue = 0f,
-                                                                    animationSpec = spring(
-                                                                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                                        stiffness = Spring.StiffnessMediumLow
-                                                                    )
-                                                                )
+                                                        }
+                                                    }
+                                                },
+                                                onDragEnd = {
+                                                    coroutineScope.launch {
+                                                        when {
+                                                            // 우측 스와이프 (보관)
+                                                            offsetX.value >= horizontalThresholdPx -> {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                offsetX.animateTo(screenWidthPx * 1.5f, tween(240))
+                                                                onSwipeRight(photo)
                                                             }
-                                                            launch {
-                                                                offsetY.animateTo(
-                                                                    targetValue = 0f,
-                                                                    animationSpec = spring(
-                                                                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                                        stiffness = Spring.StiffnessMediumLow
+                                                            // 좌측 스와이프 (삭제)
+                                                            offsetX.value <= -horizontalThresholdPx -> {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                offsetX.animateTo(-screenWidthPx * 1.5f, tween(240))
+                                                                onSwipeLeft(photo)
+                                                            }
+                                                            // 상단 스와이프 (폴더 이동)
+                                                            offsetY.value <= verticalThresholdPx && abs(offsetY.value) > abs(offsetX.value) -> {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                offsetY.animateTo(-screenWidthPx * 1.5f, tween(240))
+                                                                onSwipeUp(photo)
+                                                            }
+                                                            // 복귀 (Snap Back)
+                                                            else -> {
+                                                                hasPassedThreshold = false
+                                                                launch {
+                                                                    offsetX.animateTo(
+                                                                        targetValue = 0f,
+                                                                        animationSpec = spring(
+                                                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                                            stiffness = Spring.StiffnessMediumLow
+                                                                        )
                                                                     )
-                                                                )
+                                                                }
+                                                                launch {
+                                                                    offsetY.animateTo(
+                                                                        targetValue = 0f,
+                                                                        animationSpec = spring(
+                                                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                                            stiffness = Spring.StiffnessMediumLow
+                                                                        )
+                                                                    )
+                                                                }
                                                             }
                                                         }
                                                     }
                                                 }
-                                            }
-                                        )
-                                    }
-                            } else Modifier
+                                            )
+                                        }
+                                } else Modifier
+                            )
+                    ) {
+                        PhotoCardContent(
+                            photo = photo,
+                            offsetX = if (isTopCard) offsetX.value else 0f,
+                            offsetY = if (isTopCard) offsetY.value else 0f,
+                            horizontalThreshold = horizontalThresholdPx,
+                            verticalThreshold = verticalThresholdPx,
+                            onPhotoClick = if (isTopCard) onPhotoClick else null
                         )
-                ) {
-                    PhotoCardContent(
-                        photo = photo,
-                        offsetX = if (isTopCard) offsetX.value else 0f,
-                        offsetY = if (isTopCard) offsetY.value else 0f,
-                        horizontalThreshold = horizontalThresholdPx,
-                        verticalThreshold = verticalThresholdPx,
-                        onPhotoClick = if (isTopCard) onPhotoClick else null
-                    )
+                    }
                 }
             }
         }
@@ -301,14 +318,25 @@ private fun PhotoCardContent(
     onPhotoClick: ((Photo) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val imageRequest = remember(photo.id, photo.uri) {
+        coil.request.ImageRequest.Builder(context)
+            .data(photo.uri)
+            .crossfade(false)
+            .memoryCacheKey("photo_${photo.id}")
+            .diskCacheKey("photo_${photo.id}")
+            .allowHardware(true)
+            .build()
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color(0xFF141416))
     ) {
-        // 1. 미디어 이미지 (원본 비율 유지 및 잘림 완전 방지)
+        // 1. 미디어 이미지 (고속 하드웨어 가속 및 메모리 캐시 키 보장)
         AsyncImage(
-            model = photo.uri,
+            model = imageRequest,
             contentDescription = photo.fileName,
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()

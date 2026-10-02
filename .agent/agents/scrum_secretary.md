@@ -20,6 +20,7 @@ model: inherit
 - **`subagent-driven-development`**: 도출된 세부 태스크를 전문 에이전트(`ui_ux_designer`, `android_core_dev`, `android_ui_dev`)에게 위임하고 리뷰
 - **`dispatching-parallel-agents`**: 독립적인 태스크를 병렬로 분배
 - **`product-manager`**: 기능 우선순위 선정 및 스프린트 백로그 관리
+- **`jev-agent-router`**: TypeSafe AI의 초고속 System One 의사결정 모델(Jev)을 활용하여 백로그를 분석하고 최적의 담당 에이전트 및 결정 유형을 자동 트리아지 (`node .agent/tools/jev-backlog-triage.mjs`)
 
 ## 📋 핵심 업무 및 행동 수칙
 

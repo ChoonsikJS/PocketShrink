@@ -59,6 +59,7 @@ flowchart TD
 | **`/code-review`** | `code-reviewer` + `scrum_secretary` | 구현된 코드가 계획과 아키텍처 원칙에 부합하는지 정밀 점검 |
 | **`/debug`** | `android_core_dev` | 크래시, ANR, 상태 불일치 버그를 4단계(원인분석-가설-재현-검증)로 체계적 해결 |
 | **`/mobile-uiux-promax`** | `ui_ux_designer` + `android_ui_dev` | 안드로이드 MD3 및 Jetpack Compose에 최적화된 고품질 UI/UX 컴포넌트 설계 및 구현 |
+| **`/jev-triage`** | `scrum_secretary` (Jev AI ⚡) | TypeSafe AI 'Jev' System One 의사결정 모델을 통해 백로그 분석 및 최적 에이전트 라우팅 (`node .agent/tools/jev-backlog-triage.mjs`) |
 | **`"내가 테스트 해볼게"`** | `android_core_dev` + `android_ui_dev` | 🌟 **[사장님 특별 지시]** 최신 디버그 APK 빌드 후 PC 바탕화면(`PocketShrink_테스트.apk`)으로 즉시 내보내기 및 설치 안내 |
 | **`"퇴근하기전에 깃에 올려놔"`** | `scrum_secretary` | 🌟 **[사장님 특별 지시]** 모든 작업 내역, 코드, 회의록, 백로그를 원자적 커밋 후 GitHub 원격 푸시 및 퇴근 일일 보고서 제출 |
 | **`/update-superpowers`** | 자동 시스템 | Superpowers 스킬셋 및 패치 최신 버전 동기화 |

@@ -20,6 +20,11 @@ interface PhotoRepository {
     fun getScreenshots(): Flow<List<Photo>>
 
     /**
+     * 최근 스크린샷 목록 (세션 단위 고속 로드)
+     */
+    suspend fun getRecentScreenshots(limit: Int = 150): List<Photo>
+
+    /**
      * 사용자가 보관(Keep)한 사진 모음 스트림
      */
     fun getKeptPhotos(): Flow<List<Photo>>

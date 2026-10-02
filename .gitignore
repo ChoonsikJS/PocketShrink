@@ -25,6 +25,17 @@ buildOutput/
 # Local configuration file (sdk path, etc)
 local.properties
 
+# Secrets, Environment & API Keys (NEVER commit to Git)
+.env
+.env.*
+!.env.example
+*.local.yml
+.agent/config.local.yml
+.agent/*.local.*
+*.key
+*.pem
+*credentials*
+
 # Log Files
 *.log
 

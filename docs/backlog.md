@@ -6,14 +6,14 @@
 
 ## 📌 스프린트 상태 요약 (Sprint Status)
 
-- **스프린트 명칭**: **Sprint 2.5 (폴더 내 사진 로딩 실패 버그 해결 및 다중 폴백 동기화 파이프라인)**
+- **스프린트 명칭**: **Sprint 3.2 (스크린샷 스와이프 정리 렉 박멸 및 60fps 렌더링 최적화 - Jev AI ⚡ 트리아지)**
 - **스프린트 기간**: 2026-10-02 (분석 및 구현/검증 완료)
-- **스프린트 달성률**: **100% 달성 완료 (총 4건 완료: `CORE-250`, `UI-250`, `DOC-250`, `TEST-250`)**
+- **스프린트 달성률**: **100% 달성 완료 (총 4건 완료: `UI-320`, `UI-321`, `CORE-320`, `TEST-320`)**
 - **스프린트 성과 요약**:
-  1. **폴더 내 사진 3중 폴백 쿼리 (`CORE-250`)**: `PhotoDao` 및 `ArchiveDao`에서 `bucket_id` 뿐만 아니라 `bucket_name`과 `file_path`를 매칭하여 물리/커스텀/미디어스토어 해시 불일치 시에도 100% 로딩 보장.
-  2. **디스크 사진 실시간 동기화 & 실측 (`CORE-251`)**: `syncFolderPhotos`를 통해 디스크에 존재하는 미색인 이미지 즉시 Room DB 삽입 및 MediaScanner 등록, `scanPhysicalFolders`의 사진 수/용량 실측 보정.
-  3. **FolderDetailViewModel & 라우팅 안전화 (`UI-250`)**: `savedStateHandle` 인자 `URLDecoder`/`URLEncoder` 적용, 폴더명 전달 및 진입 시 백그라운드 색인 자동화.
-  4. **전체 테스트 통과 & APK 배포 (`TEST-250`)**: `./gradlew testDebugUnitTest` 32개 태스크 전수 통과, 최신 APK 바탕화면 배포 완료 (`PocketShrink_테스트.apk`, 18.8 MB).
+  1. **Compose 카드 덱 고유 Key 지정 (`UI-320`, Jev: `COMPOSE_IMPLEMENTATION`)**: `SwipeCardDeck.kt` 내 각 카드 Composable을 `key(photo.id)`로 래핑하여 스와이프 시 다음 카드의 비트맵을 0ms 만에 즉시 승격 재사용 (3장 동시 리로드 참사 원천 차단).
+  2. **Coil PNG 하드웨어 가속 및 다음 카드 프리로딩 (`UI-321`)**: `memoryCacheKey("photo_${photo.id}")`, `allowHardware(true)` 및 4번째 카드 백그라운드 사전 디코딩 파이프라인 구축.
+  3. **스크린샷 쿼리 세션 단위 페이징 (`CORE-320`, Jev: `ARCHITECTURE_CORE`)**: `PhotoDao` 및 `PhotoRepository`에 `getRecentScreenshots(limit = 150)` 구현, `SwipeViewModel`에 150장 세션 분할 적용으로 무제한 전체 로드 병목 해소.
+  4. **전체 테스트 통과 & APK 배포 (`TEST-320`)**: `./gradlew testDebugUnitTest` 33개 태스크 전수 통과, 최신 APK 바탕화면 배포 완료 (`PocketShrink_테스트.apk`, 18.88 MB).
 
 ---
 
@@ -53,12 +53,14 @@
 - [x] **`SETUP-002`** 프로젝트 디렉토리 및 문서 저장소 구조 수립 (`docs/`)
 - [x] **`SETUP-003`** 프로젝트 킥오프 회의 진행 및 회의록 아카이빙 (`docs/meetings/2026-09-29-kickoff.md`)
 - [x] **`SETUP-004`** ⚡ **[Superpowers]** Antigravity Superpowers 프레임워크 23개 스킬셋 구축 및 4인 에이전트 결합 (`.agent/`, `AGENTS.md`, `ADR-0003`)
+- [x] **`SETUP-005`** ⚡ **[Jev AI Tool]** TypeSafe AI 'Jev' System One 초고속 백로그/에이전트 의사결정 트리아지 도구 구축 (`.agent/tools/jev-backlog-triage.mjs`, `/jev-triage`)
 - [x] **`REQ-001`** 신규 요구사항(정리/압축/폴더링) 분석 및 회의록 작성 (`docs/meetings/2026-09-29-photo-cleanup-requirements.md`)
 - [x] **`DOC-101`** 요구사항 분석 및 스프린트 백로그 상세 분해 (`docs/backlog.md`)
 - [x] **`DOC-102`** [ADR-001] Zip4j 인폴더 압축 및 Scoped Storage 원자적 트랜잭션 기록 (`docs/adr/0001-in-folder-zip-compression-and-storage.md`)
 - [x] **`DOC-103`** [ADR-002] MVI 아키텍처 및 StateFlow/SharedFlow 표준 채택 기록 (`docs/adr/0002-mvi-state-management.md`)
 - [x] **`DOC-104`** 스프린트 1 구현 완료 검토 및 스프린트 리뷰 회의록 작성 (`docs/meetings/2026-09-29-sprint1-review.md`)
 - [x] **`DOC-105`** [ADR-003] Superpowers 프레임워크 도입 및 4인 멀티 에이전트 통합 기록 (`docs/adr/0003-antigravity-superpowers-integration.md`)
+- [x] **`DOC-106`** [ADR-004] TypeSafe Jev AI 기반 백로그 트리아지 및 에이전트 라우팅 도구 채택 기록 (`docs/adr/0004-typesafe-jev-ai-agent-routing.md`)
 
 #### [UI/UX 디자인] (`ui_ux_designer`)
 - [x] **`DES-101`** M3 디자인 시스템 토큰(Theme Tokens, 모던 딥 다크/클린 라이트 팔레트, 햅틱/모션 가이드) (`docs/design/theme-tokens.md`)

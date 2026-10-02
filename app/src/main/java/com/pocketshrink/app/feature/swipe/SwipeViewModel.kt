@@ -113,7 +113,9 @@ class SwipeViewModel @Inject constructor(
                 monthPhotos to "${currentMonthTitle ?: currentYearMonthKey} 정리"
             }
             uiState.value.isScreenshotMode -> {
-                val screenshots = photoRepository.getScreenshots().firstOrNull() ?: emptyList()
+                val screenshots = runCatching {
+                    photoRepository.getRecentScreenshots(150)
+                }.getOrDefault(emptyList())
                 screenshots to "스크린샷 정리"
             }
             else -> {

@@ -7,3 +7,23 @@
 # When true (default), AI automatically commits after completing tasks and writing design docs.
 # When false, all git commits and staging are skipped; files are left as modified for manual commit.
 auto_commit: false
+
+# -----------------------------------------------------------------------------
+# 🔒 SECURITY NOTICE: NEVER PUT REAL API KEYS IN THIS FILE!
+# This file is tracked by Git and pushed to GitHub.
+#
+# To safely configure your TypeSafe AI Jev API Key without leaking to Git,
+# use ANY of the following strictly git-ignored methods:
+#
+# 1. Root '.env' file:
+#    Copy '.env.example' to '.env' and set: TYPESAFE_API_KEY=your_actual_key
+#
+# 2. 'local.properties' (Standard Android git-ignored file):
+#    Add line: typesafe.api.key=your_actual_key
+#
+# 3. Environment Variable (OS level):
+#    Set environment variable: TYPESAFE_API_KEY=your_actual_key
+#
+# 4. Local private config (git-ignored):
+#    Create '.agent/config.local.yml' and set: typesafe_api_key: "your_actual_key"
+# -----------------------------------------------------------------------------

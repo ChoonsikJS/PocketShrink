@@ -89,6 +89,10 @@ class PhotoRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun getRecentScreenshots(limit: Int): List<Photo> {
+        return database.photoDao().getRecentScreenshots(limit).map { it.toDomain() }
+    }
+
     override fun getKeptPhotos(): Flow<List<Photo>> {
         return database.photoDao().getKeptPhotosFlow().map { list ->
             list.map { it.toDomain() }
