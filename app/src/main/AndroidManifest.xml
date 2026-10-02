@@ -57,11 +57,6 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <provider
-            android:name="com.pocketshrink.app.core.util.ClipboardImageProvider"
-            android:authorities="${applicationId}.clipboardprovider"
-            android:exported="true" />
-
     </application>
 
 </manifest>
