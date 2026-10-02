@@ -21,6 +21,54 @@
 * [Sprint 1.4 (2026-09-30) - 압축 사진 클립보드 복사 & 실시간 미디어 감지](#-sprint-14-2026-09-30---압축-사진-클립보드-복사--실시간-미디어-감지)
 * [Sprint 1.1 ~ 1.3 (2026-09-30) - 정리 세션 보존, 3열 그리드 기초, 검색 & 인라인 툴바](#-sprint-11--13-2026-09-30---정리-세션-보존-3열-그리드-기초-검색--인라인-툴바)
 * [Sprint 1.0 (2026-09-29) - 프로젝트 킥오프, 틴더식 스와이프 & Zip4j 인폴더 무손실 압축 MVP](#-sprint-10-2026-09-29---프로젝트-킥오프-틴더식-스와이프--zip4j-인폴더-무손실-압축-mvp)
+* [👥 팀 역할별 스프린트 구현 및 기여 종합 (Team Role Matrix)](#-팀-역할별-스프린트-구현-및-기여-종합-team-role-matrix)
+
+---
+
+## 👥 팀 역할별 스프린트 구현 및 기여 종합 (Team Role Matrix)
+
+스프린트 전반에 걸쳐 **디자이너(`ui_ux_designer`)**, **코어 개발자(`android_core_dev`)**, **UI 개발자(`android_ui_dev`)**가 분담하여 구축한 핵심 결과물입니다:
+
+### 1. 🎨 UI/UX 디자이너 (`ui_ux_designer`)
+- **디자인 시스템 & 테마**: Material Design 3 테마 토큰(`Theme.kt`), 모던 딥 다크/클린 라이트 팔레트, 테슬라 미니멀리스트 딥 다크(Tesla Minimal Dark) 색조 가이드
+- **핵심 인터랙션 명세**:
+  - 틴더식 60fps 카드 덱 제스처 인터랙션 및 좌/우/상 오버레이 뱃지 시각화
+  - 카드 핀치 줌(Pinch-to-zoom) 및 안전 뷰포트(높이 90%, 너비 88% 상한선) 여백 규격 수립
+  - 전체화면 캐러셀 뷰어(`00/00`, 미니멀 메타정보, 하단 모노크롬 액션 바) 설계
+  - 휴지통 검토 바텀시트 1-Tap 스마트 토글, 썸네일 딤(Dim) 처리 및 [보관] 뱃지 오버레이 설계
+  - 압축 모달 프리셋 팩트 안내 캡션 정제 (투명한 압축 원리 고지)
+
+### 2. ⚙️ 코어/아키텍처 개발자 (`android_core_dev`)
+- **저장소 & 스캐너 엔진**:
+  - Android 13+ Scoped Storage 호환 및 `MANAGE_EXTERNAL_STORAGE` 미디어 스캐너 (`MediaStoreScanner.kt`)
+  - `DCIM`, `Download`, `Pictures` 3대 디렉토리 및 서브폴더 전수 스캔 확장
+  - `ContentObserver` 기반 미디어 실시간 변경 감지 파이프라인
+  - Android 11+ `IS_FAVORITE` 즐겨찾기 메타데이터 스캔 및 연동
+- **무손실 압축 & 스트리밍 엔진**:
+  - Zip4j 기반 원자적 인폴더 압축 엔진(`ZipArchiveEngine.kt`, CRC32 무결성 검증, 임시파일 안전 교체)
+  - 압축 해제 없는 온디바이스 실시간 비트맵 스트리밍 뷰어 엔진
+  - 인물 사진 실측 기반 Q92 스마트 JPEG 경량화 엔진 상향
+- **로컬 DB & 데이터 파이프라인**:
+  - Room Local DB Schema v1 ➔ v2 ➔ v3 마이그레이션 (`PhotoEntity`, `FolderEntity`, `ArchiveEntity`)
+  - Coil 25% Heap 메모리 캐시 및 250MB 디스크 캐시 기반 0.01초 로딩 인프라
+  - 폴더 내 사진 로딩 실패 3중 폴백 쿼리(`bucket_id` + `bucket_name` + `file_path`) 및 디스크 실측 동기화
+  - Preferences 기반 설정(`SettingsRepository`: 숨김 폴더 토글, 압축 위치 선택, 정리 제외 폴더)
+
+### 3. 📱 UI/컴포즈 개발자 (`android_ui_dev`)
+- **Jetpack Compose 화면 구현**:
+  - 60fps 물리 모션 스와이프 카드 덱(`SwipeCleanupScreen.kt`, `SwipeCardDeck.kt`)
+  - 5초 카운트다운 1-Tap Undo 플로팅 바 (`UndoPillBar.kt`)
+  - 대화면 최적화 정리함 3열 그리드 레이아웃 (`FolderOrganizerScreen.kt`)
+  - 4개 탭 네비게이션 구조 (`[정리하기]` - `[앨범]` - `[스크린샷 정리]` - `[설정]`)
+- **뷰어 & 바텀시트 컴포넌트**:
+  - 전체화면 사진 뷰어 캐러셀(`HorizontalPager` 좌우 스와이프) 및 클립보드 복사 연동
+  - 압축 아카이브 내부 사진 뷰어(`ZipViewerScreen.kt`) 및 1-Tap 선택 복원 UI
+  - 휴지통 검토 듀얼 가변 액션 바([🗑️ 완전 삭제] vs [↩️ 삭제 취소]) 바텀시트
+  - 압축 저장 위치 선택 다이얼로그 및 정리 제외 폴더 체크리스트 바텀시트
+- **안정성 & 상태 제어**:
+  - 스와이프 세션 상태 보존(`SwipeViewModel.kt`)
+  - `BoxWithConstraints` 가용 공간 동적 연산 및 `ContentScale.Fit` 레터박스 렌더링
+  - URL 디코딩/인코딩 폴더 라우팅 안전화
 
 ---
 
