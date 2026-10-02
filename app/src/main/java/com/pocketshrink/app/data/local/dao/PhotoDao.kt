@@ -101,6 +101,9 @@ interface PhotoDao {
     @Query("SELECT media_store_id FROM photos WHERE is_kept = 1")
     suspend fun getKeptPhotoIds(): List<Long>
 
+    @Query("SELECT * FROM photos WHERE is_kept = 1 AND is_trash_pending = 0 AND is_archived = 0 ORDER BY date_taken_epoch_ms DESC")
+    fun getKeptPhotosFlow(): Flow<List<PhotoEntity>>
+
     @Query("SELECT media_store_id FROM photos WHERE is_trash_pending = 1")
     suspend fun getTrashPendingPhotoIds(): List<Long>
 
@@ -121,6 +124,12 @@ interface PhotoDao {
 
     @Query("DELETE FROM photos WHERE media_store_id NOT IN (:activeIds)")
     suspend fun deletePhotosNotIn(activeIds: List<Long>)
+
+    @Query("DELETE FROM photos WHERE last_scanned_session_id != :currentSessionId AND is_trash_pending = 0 AND is_archived = 0")
+    suspend fun deletePhotosNotScannedInSession(currentSessionId: Long): Int
+
+    @Query("UPDATE photos SET last_scanned_session_id = :sessionId WHERE media_store_id IN (:ids)")
+    suspend fun updateScanSessionId(ids: List<Long>, sessionId: Long)
 
     @Query("DELETE FROM photos")
     suspend fun deleteAllPhotos()

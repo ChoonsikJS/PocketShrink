@@ -16,7 +16,8 @@ import android.net.Uri
         Index(value = ["is_archived"]),
         Index(value = ["is_trash_pending"]),
         Index(value = ["is_kept"]),
-        Index(value = ["is_favorite"])
+        Index(value = ["is_favorite"]),
+        Index(value = ["last_scanned_session_id"])
     ]
 )
 data class PhotoEntity(
@@ -76,7 +77,10 @@ data class PhotoEntity(
     val isKept: Boolean = false,
 
     @ColumnInfo(name = "is_favorite", defaultValue = "0")
-    val isFavorite: Boolean = false
+    val isFavorite: Boolean = false,
+
+    @ColumnInfo(name = "last_scanned_session_id", defaultValue = "0")
+    val lastScannedSessionId: Long = 0L
 ) {
     fun toDomain(): Photo = Photo(
         id = mediaStoreId,
@@ -100,7 +104,7 @@ data class PhotoEntity(
     )
 }
 
-fun Photo.toEntity(): PhotoEntity = PhotoEntity(
+fun Photo.toEntity(sessionId: Long = 0L): PhotoEntity = PhotoEntity(
     mediaStoreId = id,
     uriString = uri.toString(),
     filePath = filePath,
@@ -119,5 +123,6 @@ fun Photo.toEntity(): PhotoEntity = PhotoEntity(
     isArchived = isArchived,
     archiveId = archiveId,
     isKept = isKept,
-    isFavorite = isFavorite
+    isFavorite = isFavorite,
+    lastScannedSessionId = sessionId
 )

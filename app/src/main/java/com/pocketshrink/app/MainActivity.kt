@@ -60,11 +60,24 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                var showSplash by remember { mutableStateOf(true) }
+
                 Surface(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     androidx.compose.runtime.key(permissionGranted) {
                         PocketShrinkNavHost()
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showSplash,
+                        exit = androidx.compose.animation.fadeOut(
+                            animationSpec = androidx.compose.animation.core.tween(250)
+                        )
+                    ) {
+                        com.pocketshrink.app.feature.common.PocketShrinkLoadingScreen(
+                            onFinished = { showSplash = false }
+                        )
                     }
                 }
             }

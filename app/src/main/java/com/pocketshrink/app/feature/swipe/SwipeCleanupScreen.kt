@@ -58,6 +58,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.pocketshrink.app.ui.component.FloatingCapsuleProgressBar
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -175,14 +176,10 @@ fun SwipeCleanupScreen(
                     )
                 )
 
-                // 세션 진행률 인디케이터
-                LinearProgressIndicator(
-                    progress = { uiState.progress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                // Sprint 3.1 브랜드 아이덴티티: 4dp 플로팅 캡슐 미니 프로그레스바
+                FloatingCapsuleProgressBar(
+                    progress = uiState.progress,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         },

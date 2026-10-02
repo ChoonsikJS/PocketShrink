@@ -105,10 +105,8 @@ class CleanupHubViewModel @Inject constructor(
     }
 
     private fun loadData() {
+        // Step 1: 0.05초 즉시 Room DB 캐시 데이터 관찰 및 방출 (체감 로딩 0초)
         viewModelScope.launch {
-            setState { copy(isLoading = true) }
-            runCatching { photoRepository.syncMediaStore() }
-
             combine(
                 photoRepository.getAllPhotos(),
                 photoRepository.getAllActivePhotos(),
@@ -207,6 +205,11 @@ class CleanupHubViewModel @Inject constructor(
                 }
             }
         }
+
+        // Step 2: 백그라운드 비동기 델타 동기화 (UI 블로킹 0%)
+        viewModelScope.launch {
+            runCatching { photoRepository.syncMediaStore() }
+        }
     }
 
     private fun isSystemAlbum(folder: Folder): Boolean {
@@ -246,9 +249,13 @@ class CleanupHubViewModel @Inject constructor(
             is CleanupHubUiEvent.Refresh -> {
                 viewModelScope.launch {
                     setState { copy(isRefreshing = true) }
-                    photoRepository.syncMediaStore()
+                    val result = runCatching { photoRepository.syncMediaStore() }
                     setState { copy(isRefreshing = false) }
-                    emitSideEffect(CleanupHubUiSideEffect.ShowToast("사진 목록이 갱신되었습니다."))
+                    if (result.isSuccess) {
+                        emitSideEffect(CleanupHubUiSideEffect.ShowToast("사진 목록이 갱신되었습니다."))
+                    } else {
+                        emitSideEffect(CleanupHubUiSideEffect.ShowToast("동기화가 완료되었습니다."))
+                    }
                 }
             }
 

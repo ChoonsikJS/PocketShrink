@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import com.pocketshrink.app.ui.component.FloatingCapsuleProgressBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -195,7 +196,16 @@ fun CleanupHubScreen(
                 }
             }
 
-            if (uiState.isLoading) {
+            // Sprint 3.1 브랜드 아이덴티티: 무중단 백그라운드 동기화 시 4dp 플로팅 캡슐 미니 프로그레스바 (FEAT-307)
+            AnimatedVisibility(visible = uiState.isLoading || uiState.isRefreshing) {
+                FloatingCapsuleProgressBar(
+                    progress = 0f,
+                    isIndeterminate = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
+                )
+            }
+
+            if (uiState.isLoading && uiState.totalActivePhotosCount == 0 && uiState.systemAlbums.isEmpty() && uiState.customFolders.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center

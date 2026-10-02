@@ -40,7 +40,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import com.pocketshrink.app.feature.common.FullScreenPhotoViewerDialog
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
@@ -134,6 +136,7 @@ import kotlin.math.roundToInt
 data class FolderOrganizerUiState(
     val folders: List<Folder> = emptyList(),
     val archives: List<Archive> = emptyList(),
+    val keptPhotos: List<Photo> = emptyList(),
     val selectedCategory: String = "전체",
     val searchQuery: String = "",
     val isCreateFolderDialogOpen: Boolean = false,
@@ -196,6 +199,7 @@ fun FolderOrganizerScreen(
 
     var isSearchExpanded by remember { mutableStateOf(false) }
     var isArchiveSheetOpen by remember { mutableStateOf(false) }
+    var isKeptViewerOpen by remember { mutableStateOf(false) }
     var contextMenuFolder by remember { mutableStateOf<Folder?>(null) }
     var emptyFolderToDelete by remember { mutableStateOf<Folder?>(null) }
 
@@ -324,6 +328,16 @@ fun FolderOrganizerScreen(
                         }
                     }
                 } else {
+                    // 🌟 Sprint 3.1 브랜드 아이덴티티: 보관된 사진 N장 모음 캡슐 배너 (FEAT-302)
+                    if (uiState.keptPhotos.isNotEmpty()) {
+                        item(span = { GridItemSpan(3) }) {
+                            KeptPhotosBanner(
+                                keptCount = uiState.keptPhotos.size,
+                                onClick = { isKeptViewerOpen = true }
+                            )
+                        }
+                    }
+
                     // 스택된 형태의 압축 보관함 축약 배너 (사진 폴더가 최상단에 보이도록 축약 표시)
                     if (filteredArchives.isNotEmpty()) {
                         item(span = { GridItemSpan(3) }) {
@@ -460,6 +474,15 @@ fun FolderOrganizerScreen(
                         Text("취소")
                     }
                 }
+            )
+        }
+
+        // 🌟 보관된 사진 전체화면 뷰어 다이얼로그 (FEAT-302)
+        if (isKeptViewerOpen && uiState.keptPhotos.isNotEmpty()) {
+            FullScreenPhotoViewerDialog(
+                photos = uiState.keptPhotos,
+                initialIndex = 0,
+                onDismissRequest = { isKeptViewerOpen = false }
             )
         }
     }
@@ -670,6 +693,103 @@ private fun formatBytes(bytes: Long): String {
         bytes < 1024 * 1024 -> String.format("%.1f KB", bytes / 1024.0)
         bytes < 1024 * 1024 * 1024 -> String.format("%.2f MB", bytes / (1024.0 * 1024.0))
         else -> String.format("%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
+    }
+}
+
+/**
+ * 🌟 Sprint 3.1 브랜드 아이덴티티: 앨범 상단 보관된 사진 모음 캡슐 배너 (FEAT-302)
+ */
+@Composable
+fun KeptPhotosBanner(
+    keptCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+
+    Surface(
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.5.dp, CleanMint.copy(alpha = 0.5f)),
+        shadowElevation = 4.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(CleanMint, Color(0xFF00BFA5))
+                            ),
+                            CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = "보관된 사진",
+                        tint = Color.Black,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "보관된 사진",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = CleanMint.copy(alpha = 0.2f)
+                        ) {
+                            Text(
+                                text = "${keptCount}장",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = CleanMint,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "스와이프에서 안전하게 남겨둔 사진 모음",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                contentDescription = "보기",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+        }
     }
 }
 

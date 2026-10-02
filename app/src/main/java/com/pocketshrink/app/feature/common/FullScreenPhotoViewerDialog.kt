@@ -2,6 +2,7 @@ package com.pocketshrink.app.feature.common
 
 import android.graphics.Bitmap
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -56,8 +57,12 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
@@ -72,10 +77,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.pocketshrink.app.core.util.ClipboardHelper
 import com.pocketshrink.app.domain.model.Folder
 import com.pocketshrink.app.domain.model.Photo
 import com.pocketshrink.app.ui.theme.ActionButtonShape
 import com.pocketshrink.app.ui.theme.CleanMint
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -111,6 +118,9 @@ fun FullScreenPhotoViewerDialog(
 
     onDismissRequest: () -> Unit
 ) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val coroutineScope = rememberCoroutineScope()
     var showControls by remember { mutableStateOf(true) }
 
     Dialog(
@@ -305,7 +315,21 @@ fun FullScreenPhotoViewerDialog(
                             if (currentPhoto != null) {
                                 IconButton(
                                     onClick = {
-                                        onCopyPhoto?.invoke(currentPhoto) ?: onCopyClick?.invoke()
+                                        if (onCopyPhoto != null) {
+                                            onCopyPhoto(currentPhoto)
+                                        } else if (onCopyClick != null) {
+                                            onCopyClick()
+                                        } else {
+                                            coroutineScope.launch {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                val res = ClipboardHelper.copyUri(context, currentPhoto.uri, currentPhoto.fileName)
+                                                if (res is com.pocketshrink.app.core.common.result.AppResult.Success) {
+                                                    Toast.makeText(context, "클립보드에 사진이 복사되었습니다.", Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    Toast.makeText(context, "클립보드 복사에 실패했습니다.", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        }
                                     }
                                 ) {
                                     Icon(
@@ -670,8 +694,34 @@ fun FullScreenPhotoViewerDialog(
                                 }
                             }
 
-                            if (onCopyClick != null) {
-                                IconButton(onClick = onCopyClick) {
+                            if (onCopyClick != null || imageUri != null || imageBitmap != null) {
+                                IconButton(
+                                    onClick = {
+                                        if (onCopyClick != null) {
+                                            onCopyClick()
+                                        } else if (imageUri != null) {
+                                            coroutineScope.launch {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                val res = ClipboardHelper.copyUri(context, imageUri, title.ifBlank { "photo.jpg" })
+                                                if (res is com.pocketshrink.app.core.common.result.AppResult.Success) {
+                                                    Toast.makeText(context, "클립보드에 사진이 복사되었습니다.", Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    Toast.makeText(context, "클립보드 복사에 실패했습니다.", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        } else if (imageBitmap != null) {
+                                            coroutineScope.launch {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                val res = ClipboardHelper.copyBitmap(context, imageBitmap)
+                                                if (res is com.pocketshrink.app.core.common.result.AppResult.Success) {
+                                                    Toast.makeText(context, "클립보드에 사진이 복사되었습니다.", Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    Toast.makeText(context, "클립보드 복사에 실패했습니다.", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        }
+                                    }
+                                ) {
                                     Icon(
                                         imageVector = Icons.Default.ContentCopy,
                                         contentDescription = "클립보드 복사",

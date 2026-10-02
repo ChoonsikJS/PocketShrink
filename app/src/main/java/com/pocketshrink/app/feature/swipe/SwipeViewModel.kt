@@ -125,7 +125,8 @@ class SwipeViewModel @Inject constructor(
         val filteredPhotos = rawPhotos.filter {
             it.bucketId !in excludedBuckets &&
             it.id !in pendingTrashedIds &&
-            it.id !in pendingKeptIds
+            it.id !in pendingKeptIds &&
+            (!uiState.value.isScreenshotMode || !it.isKept)
         }
         val currentProcessed = uiState.value.processedCount
         val computedTotal = (currentProcessed + filteredPhotos.size).coerceAtLeast(filteredPhotos.size)

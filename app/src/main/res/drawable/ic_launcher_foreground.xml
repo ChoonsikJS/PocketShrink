@@ -4,7 +4,22 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Sprint 3.1 브랜드 아이덴티티: 세라믹 회백색 슈링크 프레임 (#F4F4F6) + 클린 민트 액센트 (#00E5A3) -->
+    <!-- 1. 외곽 조여진(Shrink) 프레임 -->
     <path
-        android:fillColor="#00E5FF"
-        android:pathData="M34,34h40v40h-40z" />
+        android:strokeColor="#F4F4F6"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M 34,28 L 74,28 Q 80,28 80,34 C 80,42 76,48 76,54 C 76,60 80,66 80,74 Q 80,80 74,80 L 34,80 Q 28,80 28,74 C 28,66 32,60 32,54 C 32,48 28,42 28,34 Q 28,28 34,28 Z" />
+
+    <!-- 2. 내부 사진 사각형 윈도우 -->
+    <path
+        android:fillColor="#F4F4F6"
+        android:pathData="M 40,38 H 68 A 3,3 0 0 1 71,41 V 55 A 3,3 0 0 1 68,58 H 40 A 3,3 0 0 1 37,55 V 41 A 3,3 0 0 1 40,38 Z" />
+
+    <!-- 3. 하단 클린 민트 액센트 도트 -->
+    <path
+        android:fillColor="#00E5A3"
+        android:pathData="M 54,67.5 A 2.5,2.5 0 1 1 53.99,67.5 Z" />
 </vector>

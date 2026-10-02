@@ -4,7 +4,8 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Sprint 3.1 브랜드 아이덴티티: 딥 옵시디언 블랙 (#0C0C0F) -->
     <path
-        android:fillColor="#7C4DFF"
+        android:fillColor="#0C0C0F"
         android:pathData="M0,0h108v108h-108z" />
 </vector>

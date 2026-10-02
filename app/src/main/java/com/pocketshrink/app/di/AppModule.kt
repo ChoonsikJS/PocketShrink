@@ -31,7 +31,9 @@ object DatabaseModule {
             context,
             AppDatabase::class.java,
             "pocketshrink_db"
-        ).fallbackToDestructiveMigration().build()
+        ).addMigrations(AppDatabase.MIGRATION_3_4)
+         .fallbackToDestructiveMigration()
+         .build()
     }
 
     @Provides

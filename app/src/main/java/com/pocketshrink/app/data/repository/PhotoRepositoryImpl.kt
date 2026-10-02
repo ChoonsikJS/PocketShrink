@@ -89,6 +89,12 @@ class PhotoRepositoryImpl @Inject constructor(
         }
     }
 
+    override fun getKeptPhotos(): Flow<List<Photo>> {
+        return database.photoDao().getKeptPhotosFlow().map { list ->
+            list.map { it.toDomain() }
+        }
+    }
+
     override fun getFavoritePhotos(): Flow<List<Photo>> {
         return database.photoDao().getFavoritePhotosFlow().map { list ->
             list.map { it.toDomain() }
@@ -323,13 +329,14 @@ class PhotoRepositoryImpl @Inject constructor(
         if (scanResult is AppResult.Error) return@withContext scanResult
 
         val photos = (scanResult as AppResult.Success).data
+        val currentSessionId = System.currentTimeMillis()
         val keptIds = database.photoDao().getKeptPhotoIds().toSet()
         val trashIds = database.photoDao().getTrashPendingPhotoIds().toSet()
         val archivedEntities = database.photoDao().getArchivedPhotos().associateBy { it.mediaStoreId }
 
         val entities = photos.map { photo ->
             val existingArchived = archivedEntities[photo.id]
-            photo.toEntity().copy(
+            photo.toEntity(sessionId = currentSessionId).copy(
                 isKept = photo.id in keptIds,
                 isTrashPending = photo.id in trashIds,
                 isArchived = existingArchived?.isArchived ?: false,
@@ -338,21 +345,21 @@ class PhotoRepositoryImpl @Inject constructor(
         }
         database.photoDao().insertPhotos(entities)
 
-        val activeIds = photos.map { it.id }
-        if (activeIds.isNotEmpty()) {
-            database.photoDao().deletePhotosNotIn(activeIds)
-        }
+        // O(1) 원자적 세션 정리: SQLite 999 파라미터 한도 초과 크래시(FIX-304) 완전 방지
+        database.photoDao().deletePhotosNotScannedInSession(currentSessionId)
 
         val foldersResult = mediaStoreScanner.scanFolders()
         if (foldersResult is AppResult.Success) {
             val scannedFolders = foldersResult.data.toMutableList()
-            // 보조 스캔: 실제 물리 디렉토리가 존재하는 서브폴더 보존
+            // 보조 스캔: 실제 물리 디렉토리가 존재하는 서브폴더 보존 및 실측값 보정
             runCatching { scanPhysicalFolders(scannedFolders) }
 
             database.folderDao().upsertFolders(scannedFolders.map { it.toEntity() })
             val activeBucketIds = scannedFolders.map { it.bucketId }
             if (activeBucketIds.isNotEmpty()) {
-                database.folderDao().deleteFoldersNotIn(activeBucketIds)
+                activeBucketIds.chunked(500).forEach { chunk ->
+                    database.folderDao().deleteFoldersNotIn(chunk)
+                }
             }
         }
 
@@ -633,8 +640,8 @@ class PhotoRepositoryImpl @Inject constructor(
             }
 
             if (existing != null) {
-                // 이미 MediaStore에서 감지되었으나 사진 수가 0인 경우 실제 디스크 실측값으로 보정
-                if (existing.photoCount == 0 && imageFiles.isNotEmpty()) {
+                // 이미 MediaStore에서 감지되었으나 사진 수나 용량이 불일치하는 경우 실제 디스크 실측값으로 정밀 보정
+                if (imageFiles.isNotEmpty()) {
                     val index = scannedFolders.indexOf(existing)
                     if (index >= 0) {
                         scannedFolders[index] = existing.copy(

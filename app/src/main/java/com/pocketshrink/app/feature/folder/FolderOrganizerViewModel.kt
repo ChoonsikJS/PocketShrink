@@ -36,8 +36,9 @@ class FolderOrganizerViewModel @Inject constructor(
             combine(
                 photoRepository.getAllFolders(),
                 archiveRepository.getAllArchives(),
+                photoRepository.getKeptPhotos(),
                 settingsRepository.showHiddenFolders
-            ) { folders, archives, showHidden ->
+            ) { folders, archives, keptPhotos, showHidden ->
                 val visibleFolders = (if (showHidden) {
                     folders
                 } else {
@@ -45,12 +46,13 @@ class FolderOrganizerViewModel @Inject constructor(
                         folder.bucketName.startsWith(".") || folder.relativePath.split("/").any { it.startsWith(".") && it.length > 1 }
                     }
                 }).sortedByDescending { it.photoCount }
-                Pair(visibleFolders, archives)
-            }.collect { (folders, archives) ->
+                Triple(visibleFolders, archives, keptPhotos)
+            }.collect { (folders, archives, keptPhotos) ->
                 setState {
                     copy(
                         folders = folders,
                         archives = archives,
+                        keptPhotos = keptPhotos,
                         isLoading = false
                     )
                 }
