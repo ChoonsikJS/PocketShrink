@@ -20,9 +20,9 @@ interface PhotoRepository {
     fun getScreenshots(): Flow<List<Photo>>
 
     /**
-     * 최근 스크린샷 목록 (세션 단위 고속 로드)
+     * 최근 스크린샷 목록 (세션 단위 고속 로드 - 기본 300장)
      */
-    suspend fun getRecentScreenshots(limit: Int = 150): List<Photo>
+    suspend fun getRecentScreenshots(limit: Int = 300): List<Photo>
 
     /**
      * 사용자가 보관(Keep)한 사진 모음 스트림
@@ -88,6 +88,11 @@ interface PhotoRepository {
      * 삭제 대상 사진들의 휴지통 상태 갱신
      */
     suspend fun setTrashPending(photoIds: List<Long>, isPending: Boolean): AppResult<Unit>
+
+    /**
+     * 삭제 대기(휴지통 대기) 중인 사진 목록 조회
+     */
+    suspend fun getTrashPendingPhotos(): List<Photo>
 
     /**
      * 사진 영구 삭제 완료 처리

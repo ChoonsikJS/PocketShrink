@@ -19,7 +19,7 @@ function getApiKey() {
   const envPath = path.join(ROOT_DIR, '.env');
   if (fs.existsSync(envPath)) {
     const envContent = fs.readFileSync(envPath, 'utf8');
-    const match = envContent.match(/^TYPESAFE_API_KEY\s*=\s*["']?([^"'\r\n]+)["']?/m);
+    const match = envContent.match(/^(?:TYPESAFE_API_KEY|typesafe\.api\.key)\s*=\s*["']?([^"'\r\n]+)["']?/im);
     if (match && match[1] && match[1] !== 'your_typesafe_api_key_here') {
       return { key: match[1].trim(), source: 'Local .env (Git-Ignored 🔒)' };
     }

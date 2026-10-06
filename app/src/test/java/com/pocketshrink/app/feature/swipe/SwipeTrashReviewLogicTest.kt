@@ -129,6 +129,52 @@ class SwipeTrashReviewLogicTest {
         assertFalse(viewModel.uiState.value.isReviewTrashSheetOpen)
     }
 
+    @Test
+    fun `when current batch exhausted with trash photos, review sheet opens automatically`() = runBlocking {
+        val photo1 = createTestPhoto(1L, "photo1.jpg")
+        fakePhotoRepository.activePhotos = listOf(photo1)
+        viewModel.setScreenshotMode(true)
+
+        viewModel.onEvent(SwipeUiEvent.SwipeLeft(photo1))
+
+        assertEquals(0, viewModel.uiState.value.photos.size)
+        assertEquals(1, viewModel.uiState.value.trashedPhotos.size)
+        assertTrue(viewModel.uiState.value.isReviewTrashSheetOpen)
+    }
+
+    @Test
+    fun `when batch exhausted without trash photos, next batch is loaded`() = runBlocking {
+        val photo1 = createTestPhoto(1L, "photo1.jpg")
+        val photo2 = createTestPhoto(2L, "photo2.jpg")
+        fakePhotoRepository.activePhotos = listOf(photo1)
+        viewModel.setScreenshotMode(true)
+
+        // Setup next batch in repository
+        fakePhotoRepository.activePhotos = listOf(photo2)
+
+        viewModel.onEvent(SwipeUiEvent.SwipeRight(photo1))
+
+        assertEquals(listOf(photo2), viewModel.uiState.value.photos)
+        assertFalse(viewModel.uiState.value.isReviewTrashSheetOpen)
+    }
+
+    @Test
+    fun `fetchAndApplyPhotos restores persisted trash pending photos on initialization or reload`() = runBlocking {
+        val trashedPhoto = createTestPhoto(99L, "trashed.jpg")
+        fakePhotoRepository.trashPendingPhotos = listOf(trashedPhoto)
+        fakePhotoRepository.activePhotos = listOf(createTestPhoto(100L, "active.jpg"))
+
+        // Create new ViewModel instance to simulate opening / navigating back to Swipe screen
+        val newViewModel = SwipeViewModel(fakePhotoRepository, fakeSettingsRepository)
+        newViewModel.setScreenshotMode(false)
+
+        // Trashed photos should be restored from repository into uiState
+        assertTrue(newViewModel.uiState.value.trashedPhotos.any { it.id == 99L })
+        assertEquals(1, newViewModel.uiState.value.trashedPhotos.size)
+        // Active photo should be in photos list
+        assertTrue(newViewModel.uiState.value.photos.any { it.id == 100L })
+    }
+
     private fun createTestPhoto(id: Long, name: String): Photo {
         val testUri = android.net.TestUri("content://media/external/images/media/$id")
 
@@ -148,8 +194,11 @@ class SwipeTrashReviewLogicTest {
 
     private class FakePhotoRepository : PhotoRepository {
         var activePhotos: List<Photo> = emptyList()
+        var trashPendingPhotos: List<Photo> = emptyList()
         val deletedPhotoIds = mutableListOf<Long>()
         val restoredPhotoIds = mutableListOf<Long>()
+
+        override suspend fun getTrashPendingPhotos(): List<Photo> = trashPendingPhotos
 
         override fun getPhotosPaging(bucketId: String?): Flow<PagingData<Photo>> = emptyFlow()
         override fun getScreenshots(): Flow<List<Photo>> = flowOf(emptyList())

@@ -78,7 +78,7 @@ interface PhotoDao {
     fun getScreenshotsFlow(): Flow<List<PhotoEntity>>
 
     @Query("SELECT * FROM photos WHERE is_screenshot = 1 AND is_trash_pending = 0 AND is_archived = 0 AND is_kept = 0 ORDER BY date_taken_epoch_ms DESC LIMIT :limit")
-    suspend fun getRecentScreenshots(limit: Int = 150): List<PhotoEntity>
+    suspend fun getRecentScreenshots(limit: Int = 300): List<PhotoEntity>
 
     @Query("SELECT * FROM photos WHERE is_favorite = 1 AND is_trash_pending = 0 AND is_archived = 0 ORDER BY date_taken_epoch_ms DESC")
     fun getFavoritePhotosFlow(): Flow<List<PhotoEntity>>
@@ -109,6 +109,9 @@ interface PhotoDao {
 
     @Query("SELECT media_store_id FROM photos WHERE is_trash_pending = 1")
     suspend fun getTrashPendingPhotoIds(): List<Long>
+
+    @Query("SELECT * FROM photos WHERE is_trash_pending = 1 ORDER BY date_taken_epoch_ms DESC")
+    suspend fun getTrashPendingPhotos(): List<PhotoEntity>
 
     @Query("SELECT * FROM photos WHERE is_archived = 1")
     suspend fun getArchivedPhotos(): List<PhotoEntity>

@@ -389,6 +389,10 @@ class PhotoRepositoryImpl @Inject constructor(
         return AppResult.Success(Unit)
     }
 
+    override suspend fun getTrashPendingPhotos(): List<Photo> {
+        return database.photoDao().getTrashPendingPhotos().map { it.toDomain() }
+    }
+
     override suspend fun restoreFromTrash(photoIds: List<Long>): AppResult<Unit> {
         database.photoDao().restorePhotosFromTrash(photoIds)
         return AppResult.Success(Unit)

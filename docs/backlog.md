@@ -6,17 +6,14 @@
 
 ## 📌 스프린트 상태 요약 (Sprint Status)
 
-- **스프린트 명칭**: **Sprint 3.4 (대화면/태블릿/폴더블 적응형 레이아웃 및 MD3 NavigationRail 도입 - Jev AI ⚡ 트리아지)**
-- **스프린트 기간**: 2026-10-02 (분석 및 구현/검증 완료)
-- **스프린트 달성률**: **100% 달성 완료 (총 7건 완료: `ADAPT-01` ~ `ADAPT-07`)**
+- **스프린트 명칭**: **Sprint 3.5 (스와이프 제스처 엔진 복구 및 스크린샷 300장 배치 자동 페이징)**
+- **스프린트 기간**: 2026-10-06 (완료 ✅)
+- **스프린트 달성률**: **100% 달성 완료 (총 4건 완료: `SWIPE-01` ~ `SWIPE-04`)**
 - **스프린트 성과 요약**:
-  1. **폴더 브라우저 적응형 확장 (`ADAPT-01`, Jev: `COMPOSE_UI_RUNTIME`)**: `FolderOrganizerScreen`의 고정 `GridCells.Fixed(3)`을 `GridCells.Adaptive(minSize = 105.dp)`로 교체하고, 배너 Span을 `GridItemSpan(maxLineSpan)`으로 전환하여 태블릿/폴더블 가로에서 왜곡 없는 자연스러운 반응형 레이아웃 구현.
-  2. **무압축 ZIP 스트리밍 뷰어 적응형 그리드 (`ADAPT-02`, Jev: `COMPOSE_UI_RUNTIME`)**: `ZipViewerScreen`의 사진 썸네일 그리드를 `GridCells.Adaptive(minSize = 105.dp)`로 전환.
-  3. **클린업 허브 적응형 그리드 및 동적 청크 (`ADAPT-03`, Jev: `COMPOSE_UI_RUNTIME`)**: `CleanupHubScreen`의 `RecentPhotosTabContent`에 `(screenWidthDp / 105).coerceIn(3, 8)` 동적 컬럼 계산을 적용하고 `FolderGridSection`을 `GridCells.Adaptive(minSize = 105.dp)`로 전환.
-  4. **폴더 상세 사진 그리드 동적 청크 (`ADAPT-04`, Jev: `COMPOSE_UI_RUNTIME`)**: `FolderDetailScreen`의 사진 그리드를 화면 폭 기반 동적 컬럼 수 계산으로 변경하여 대화면 공간 낭비 박멸.
-  5. **삭제 검토 시트 적응형 그리드 (`ADAPT-05`, Jev: `COMPOSE_UI_RUNTIME`)**: `SwipeCleanupScreen`의 `BatchTrashReviewBottomSheet`를 `GridCells.Adaptive(minSize = 105.dp)`로 전환.
-  6. **대화면 MD3 NavigationRail 적응형 네비게이션 (`ADAPT-06`, Jev: `APP_NAVIGATION`)**: `PocketShrinkNavHost`에서 `screenWidthDp >= 600dp`(태블릿/폴더블)일 때 좌측 세로 `NavigationRail`을 렌더링하고, 폰에서는 하단 `NavigationBar`를 유지하는 스마트 적응형 네비게이션 구축.
-  7. **Jev AI 적응형 아키텍처 판단 엔진 탑재 (`ADAPT-07`, Jev: `DECISION_ENGINE`)**: `.agent/tools/jev-backlog-triage.mjs`에 `adaptive` 커맨드를 구축하고, `minSize: 105.dp` 및 `NavigationRail` 도입에 대한 Jev AI의 실시간 추론(신뢰도 98%~100%) 반영.
+  1. **스와이프 제스처 엔진 클로저 버그 해결 (`SWIPE-01`)**: `SwipeCardDeck.kt`의 `onDragEnd`에서 컴포저블 최초 평가 원시 `0.0f` 클로저 캡처 버그를 `currentBaseX + currentDeltaX` 실시간 동적 상태 평가로 완전 교체하여 140ms 고속 퇴장 및 좌/우/상단 액션 복구.
+  2. **스크린샷 배치 단위 300장 상향 (`SWIPE-02`)**: `PhotoRepository`, `PhotoDao` 쿼리 리밋을 300장으로 상향(`getRecentScreenshots(300)`).
+  3. **삭제 검토 우선 오픈 & 다음 배치 자동 연속 로드 (`SWIPE-03`)**: 덱 소진 시 삭제 대기 사진이 있으면 `BatchTrashReviewBottomSheet`를 자동 표출하고, 확정 또는 삭제 부재 시 백그라운드에서 다음 300장을 즉시 자동 로드하는 무중단 연속 페이징 구축.
+  4. **단위 테스트 및 빌드 무결성 검증 (`SWIPE-04`)**: 신규 시나리오 단위 테스트 2건 추가 및 전체 67개 단위 테스트 전수 통과, Debug APK 정상 빌드.
 
 ---
 
@@ -364,7 +361,20 @@ TypeSafe AI Jev System One 아키텍처 판단(`optimal_min_cell_size: 105.dp`, 
 
 ---
 
-### 18. Future Backlog (P2 Future Enhancements) 🚀
+### 18. Sprint 3.5: Swipe Gesture Recovery & Screenshot Batch Auto-Paging ⚡ (총 4건 완료)
+
+사장님 피드백(스와이프 제스처 먹통 버그 해결 및 스크린샷 300장 배치 상향/삭제 검토 후 자동 연속 로드) 반영 완료:
+
+| Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 파일 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`SWIPE-01`** | **P0** | UI/Touch | `android_ui_dev` | **스와이프 제스처 엔진 클로저 버그 해결**: `onDragEnd`에서 컴포저블 스코프 0.0f 대신 실시간 동적 상태(`currentBaseX + currentDeltaX`) 직접 평가 및 140ms 퇴장/Snap Back 정상화 (`SwipeCardDeck.kt`) | **Done** ✅ |
+| **`SWIPE-02`** | **P0** | Core/DAO | `android_core_dev` | **스크린샷 쿼리 배치 단위 300장 상향**: 기본 150장 ➔ 300장 상향 (`PhotoRepository.kt`, `PhotoDao.kt`) | **Done** ✅ |
+| **`SWIPE-03`** | **P0** | UI/MVI | `android_ui_dev` | **삭제 검토 우선 오픈 & 다음 배치 자동 연속 로드**: 덱 소진 시 삭제 대기 사진이 있으면 바텀시트 자동 오픈, 삭제 확정 시 다음 300장 자동 로드 (`SwipeViewModel.kt`) | **Done** ✅ |
+| **`SWIPE-04`** | **P0** | QA/Test | `android_core_dev` | **단위 테스트 및 빌드 검증**: 배치 완료 자동 오픈 및 다음 배치 로드 단위 테스트 2건 통과, 전체 67개 단위 테스트 및 assembleDebug 통과 (`SwipeTrashReviewLogicTest.kt`) | **Done** ✅ |
+
+---
+
+### 19. Future Backlog (P2 Future Enhancements) 🚀
 
 향후 고도화할 P2 태스크 목록입니다:
 

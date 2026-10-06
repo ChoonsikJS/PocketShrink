@@ -80,7 +80,10 @@ class SwipeViewModel @Inject constructor(
     private suspend fun fetchAndApplyPhotos() {
         val excludedBuckets = settingsRepository.excludedBucketIds.value
         val allFolders = photoRepository.getAllFolders().firstOrNull() ?: emptyList()
-        val pendingTrashedIds = uiState.value.trashedPhotos.map { it.id }.toSet()
+        val persistedTrashed = runCatching { photoRepository.getTrashPendingPhotos() }.getOrDefault(emptyList())
+        val currentTrashed = uiState.value.trashedPhotos
+        val mergedTrashed = (currentTrashed + persistedTrashed).distinctBy { it.id }
+        val pendingTrashedIds = mergedTrashed.map { it.id }.toSet()
         val pendingKeptIds = uiState.value.keptPhotos.map { it.id }.toSet()
 
         val (rawPhotos, sessionTitle) = when {
@@ -114,7 +117,7 @@ class SwipeViewModel @Inject constructor(
             }
             uiState.value.isScreenshotMode -> {
                 val screenshots = runCatching {
-                    photoRepository.getRecentScreenshots(150)
+                    photoRepository.getRecentScreenshots(SCREENSHOT_BATCH_SIZE)
                 }.getOrDefault(emptyList())
                 screenshots to "스크린샷 정리"
             }
@@ -130,18 +133,76 @@ class SwipeViewModel @Inject constructor(
             it.id !in pendingKeptIds &&
             (!uiState.value.isScreenshotMode || !it.isKept)
         }
-        val currentProcessed = uiState.value.processedCount
+        val currentProcessed = uiState.value.processedCount.coerceAtLeast(mergedTrashed.size)
         val computedTotal = (currentProcessed + filteredPhotos.size).coerceAtLeast(filteredPhotos.size)
 
         setState {
             copy(
                 sessionTitle = sessionTitle,
                 photos = filteredPhotos,
+                trashedPhotos = mergedTrashed,
                 folders = allFolders,
                 totalCount = computedTotal,
                 processedCount = currentProcessed,
                 isLoading = false
             )
+        }
+    }
+
+    private fun checkAndHandleBatchCompletion(remainingPhotos: List<Photo>) {
+        if (remainingPhotos.isEmpty()) {
+            if (uiState.value.trashedPhotos.isNotEmpty()) {
+                setState { copy(isReviewTrashSheetOpen = true) }
+            } else {
+                loadNextBatch()
+            }
+        }
+    }
+
+    private var loadBatchJob: kotlinx.coroutines.Job? = null
+
+    fun loadNextBatch() {
+        if (loadBatchJob?.isActive == true) return
+        loadBatchJob = viewModelScope.launch {
+            val excludedBuckets = settingsRepository.excludedBucketIds.value
+            val pendingTrashedIds = uiState.value.trashedPhotos.map { it.id }.toSet()
+            val pendingKeptIds = uiState.value.keptPhotos.map { it.id }.toSet()
+
+            val rawPhotos = when {
+                uiState.value.isScreenshotMode -> {
+                    runCatching {
+                        photoRepository.getRecentScreenshots(SCREENSHOT_BATCH_SIZE)
+                    }.getOrDefault(emptyList())
+                }
+                currentBucketId != null -> {
+                    runCatching {
+                        photoRepository.getRecentActivePhotosByBucket(currentBucketId!!, currentBucketName, 150)
+                    }.getOrDefault(emptyList())
+                }
+                currentYearMonthKey == null -> {
+                    runCatching {
+                        photoRepository.getRecentActivePhotos(150)
+                    }.getOrDefault(emptyList())
+                }
+                else -> emptyList()
+            }
+
+            val nextPhotos = rawPhotos.filter {
+                it.bucketId !in excludedBuckets &&
+                it.id !in pendingTrashedIds &&
+                it.id !in pendingKeptIds &&
+                (!uiState.value.isScreenshotMode || !it.isKept)
+            }
+
+            if (nextPhotos.isNotEmpty()) {
+                val newTotal = uiState.value.processedCount + nextPhotos.size
+                setState {
+                    copy(
+                        photos = nextPhotos,
+                        totalCount = newTotal
+                    )
+                }
+            }
         }
     }
 
@@ -172,6 +233,7 @@ class SwipeViewModel @Inject constructor(
                         )
                     )
                 }
+                checkAndHandleBatchCompletion(currentPhotos)
             }
 
             is SwipeUiEvent.SwipeRight -> {
@@ -199,6 +261,7 @@ class SwipeViewModel @Inject constructor(
                         )
                     )
                 }
+                checkAndHandleBatchCompletion(currentPhotos)
             }
 
             is SwipeUiEvent.SwipeUp -> {
@@ -250,6 +313,9 @@ class SwipeViewModel @Inject constructor(
 
             is SwipeUiEvent.DismissReviewTrashSheet -> {
                 setState { copy(isReviewTrashSheetOpen = false) }
+                if (uiState.value.photos.isEmpty() && uiState.value.trashedPhotos.isEmpty()) {
+                    loadNextBatch()
+                }
             }
 
             is SwipeUiEvent.ConfirmBatchDelete -> {
@@ -282,6 +348,10 @@ class SwipeViewModel @Inject constructor(
                         else -> "↩️ ${keptCount}장의 사진이 보관 목록으로 안전하게 복원되었습니다."
                     }
                     emitSideEffect(SwipeUiSideEffect.ShowToast(message))
+
+                    if (uiState.value.photos.isEmpty()) {
+                        loadNextBatch()
+                    }
                 }
             }
 
@@ -301,6 +371,9 @@ class SwipeViewModel @Inject constructor(
                 viewModelScope.launch {
                     photoRepository.restoreFromTrash(event.photoIds)
                     emitSideEffect(SwipeUiSideEffect.ShowToast("↩️ ${restoredPhotos.size}장의 사진이 보관 목록으로 복원되었습니다."))
+                    if (remainingTrashed.isEmpty() && uiState.value.photos.isEmpty()) {
+                        loadNextBatch()
+                    }
                 }
             }
 
@@ -333,6 +406,7 @@ class SwipeViewModel @Inject constructor(
                         )
                     )
                 }
+                checkAndHandleBatchCompletion(currentPhotos)
             }
 
             is SwipeUiEvent.CreateNewFolderAndAssign -> {
@@ -357,6 +431,7 @@ class SwipeViewModel @Inject constructor(
                         )
                     )
                 }
+                checkAndHandleBatchCompletion(currentPhotos)
             }
 
             is SwipeUiEvent.RefreshPhotos -> {
@@ -368,5 +443,9 @@ class SwipeViewModel @Inject constructor(
                 emitSideEffect(SwipeUiSideEffect.NavigateBack)
             }
         }
+    }
+
+    companion object {
+        const val SCREENSHOT_BATCH_SIZE = 300
     }
 }

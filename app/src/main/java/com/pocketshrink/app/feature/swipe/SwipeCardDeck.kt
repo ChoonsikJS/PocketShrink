@@ -101,6 +101,8 @@ fun SwipeCardDeck(
 
     val screenWidth = configuration.screenWidthDp.dp
     val screenWidthPx = with(density) { screenWidth.toPx() }
+    val screenHeight = configuration.screenHeightDp.dp
+    val screenHeightPx = with(density) { screenHeight.toPx() }
     val horizontalThresholdPx = screenWidthPx * 0.35f
     val verticalThresholdPx = with(density) { -120.dp.toPx() }
 
@@ -140,14 +142,8 @@ fun SwipeCardDeck(
             var dragDeltaX by remember(topPhoto.id) { androidx.compose.runtime.mutableFloatStateOf(0f) }
             var dragDeltaY by remember(topPhoto.id) { androidx.compose.runtime.mutableFloatStateOf(0f) }
 
-            val totalOffsetX = offsetX.value + dragDeltaX
-            val totalOffsetY = offsetY.value + dragDeltaY
-
             // 임계치 도달 여부 햅틱 트리거 상태 기억
             var hasPassedThreshold by remember(topPhoto.id) { mutableStateOf(false) }
-
-            // 현재 드래그 진행률 (0f ~ 1f)
-            val dragProgress = (abs(totalOffsetX) / horizontalThresholdPx).coerceIn(0f, 1f)
 
             // 다음 사진 백그라운드 사전 로드 (4번째 카드 사전 디코딩으로 스와이프 지연 0초 달성)
             val nextUpcomingPhoto = photos.getOrNull(3)
@@ -168,33 +164,6 @@ fun SwipeCardDeck(
                 androidx.compose.runtime.key(photo.id) {
                     val cardIndex = visibleCards.indexOf(photo)
                     val isTopCard = cardIndex == 0
-
-                    // 계층별 수학적 변형 공식 적용
-                    val scale = if (isTopCard) {
-                        1.0f
-                    } else {
-                        (0.94f - (cardIndex - 1) * 0.06f) + (0.06f * dragProgress)
-                    }
-
-                    // 뒤쪽 카드가 하단 버튼으로 내려가지 않도록 살짝 위쪽(-6dp)으로 스택
-                    val translateY = if (isTopCard) {
-                        totalOffsetY
-                    } else {
-                        with(density) { ((-cardIndex * 6).dp.toPx() * (1f - dragProgress)) }
-                    }
-
-                    val rotation = if (isTopCard) {
-                        (totalOffsetX / screenWidthPx) * 22f
-                    } else {
-                        0f
-                    }
-
-                    val cardAlpha = if (isTopCard) {
-                        1.0f
-                    } else {
-                        (0.85f - (cardIndex - 1) * 0.25f) + (0.15f * dragProgress)
-                    }
-
                     val elevation = if (isTopCard) 6.dp else 2.dp
 
                     Card(
@@ -205,12 +174,37 @@ fun SwipeCardDeck(
                             .width(cardWidth)
                             .height(cardHeight)
                             .graphicsLayer {
-                                translationX = if (isTopCard) totalOffsetX else 0f
-                                this.translationY = translateY
-                                scaleX = scale
-                                scaleY = scale
-                                rotationZ = rotation
-                                alpha = cardAlpha
+                                val topTotalX = offsetX.value + dragDeltaX
+                                val currentDragProgress = (abs(topTotalX) / horizontalThresholdPx).coerceIn(0f, 1f)
+                                val currentTotalX = if (isTopCard) topTotalX else 0f
+                                val currentTotalY = if (isTopCard) offsetY.value + dragDeltaY else 0f
+
+                                translationX = currentTotalX
+                                translationY = if (isTopCard) {
+                                    currentTotalY
+                                } else {
+                                    with(density) { ((-cardIndex * 6).dp.toPx() * (1f - currentDragProgress)) }
+                                }
+
+                                val currentScale = if (isTopCard) {
+                                    1.0f
+                                } else {
+                                    (0.94f - (cardIndex - 1) * 0.06f) + (0.06f * currentDragProgress)
+                                }
+                                scaleX = currentScale
+                                scaleY = currentScale
+
+                                rotationZ = if (isTopCard) {
+                                    (currentTotalX / screenWidthPx) * 22f
+                                } else {
+                                    0f
+                                }
+
+                                alpha = if (isTopCard) {
+                                    1.0f
+                                } else {
+                                    (0.85f - (cardIndex - 1) * 0.25f) + (0.15f * currentDragProgress)
+                                }
                             }
                             .then(
                                 if (isTopCard) {
@@ -245,8 +239,13 @@ fun SwipeCardDeck(
                                                 },
                                                 onDragEnd = {
                                                     coroutineScope.launch {
-                                                        val finalX = totalOffsetX
-                                                        val finalY = totalOffsetY
+                                                        val currentDeltaX = dragDeltaX
+                                                        val currentDeltaY = dragDeltaY
+                                                        val currentBaseX = offsetX.value
+                                                        val currentBaseY = offsetY.value
+                                                        val finalX = currentBaseX + currentDeltaX
+                                                        val finalY = currentBaseY + currentDeltaY
+
                                                         dragDeltaX = 0f
                                                         dragDeltaY = 0f
                                                         offsetX.snapTo(finalX)
@@ -258,7 +257,10 @@ fun SwipeCardDeck(
                                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                                 offsetX.animateTo(
                                                                     targetValue = screenWidthPx * 1.5f,
-                                                                    animationSpec = tween(durationMillis = 140, easing = androidx.compose.animation.core.FastOutLinearInEasing)
+                                                                    animationSpec = tween(
+                                                                        durationMillis = 140,
+                                                                        easing = androidx.compose.animation.core.FastOutLinearInEasing
+                                                                    )
                                                                 )
                                                                 onSwipeRight(photo)
                                                             }
@@ -267,7 +269,10 @@ fun SwipeCardDeck(
                                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                                 offsetX.animateTo(
                                                                     targetValue = -screenWidthPx * 1.5f,
-                                                                    animationSpec = tween(durationMillis = 140, easing = androidx.compose.animation.core.FastOutLinearInEasing)
+                                                                    animationSpec = tween(
+                                                                        durationMillis = 140,
+                                                                        easing = androidx.compose.animation.core.FastOutLinearInEasing
+                                                                    )
                                                                 )
                                                                 onSwipeLeft(photo)
                                                             }
@@ -275,8 +280,11 @@ fun SwipeCardDeck(
                                                             finalY <= verticalThresholdPx && abs(finalY) > abs(finalX) -> {
                                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                                 offsetY.animateTo(
-                                                                    targetValue = -screenWidthPx * 1.5f,
-                                                                    animationSpec = tween(durationMillis = 140, easing = androidx.compose.animation.core.FastOutLinearInEasing)
+                                                                    targetValue = -screenHeightPx * 1.2f,
+                                                                    animationSpec = tween(
+                                                                        durationMillis = 140,
+                                                                        easing = androidx.compose.animation.core.FastOutLinearInEasing
+                                                                    )
                                                                 )
                                                                 onSwipeUp(photo)
                                                             }
@@ -307,8 +315,13 @@ fun SwipeCardDeck(
                                                 },
                                                 onDragCancel = {
                                                     coroutineScope.launch {
-                                                        val finalX = totalOffsetX
-                                                        val finalY = totalOffsetY
+                                                        val currentDeltaX = dragDeltaX
+                                                        val currentDeltaY = dragDeltaY
+                                                        val currentBaseX = offsetX.value
+                                                        val currentBaseY = offsetY.value
+                                                        val finalX = currentBaseX + currentDeltaX
+                                                        val finalY = currentBaseY + currentDeltaY
+
                                                         dragDeltaX = 0f
                                                         dragDeltaY = 0f
                                                         offsetX.snapTo(finalX)
@@ -328,8 +341,8 @@ fun SwipeCardDeck(
                     ) {
                         PhotoCardContent(
                             photo = photo,
-                            offsetX = if (isTopCard) totalOffsetX else 0f,
-                            offsetY = if (isTopCard) totalOffsetY else 0f,
+                            offsetXProvider = if (isTopCard) { { offsetX.value + dragDeltaX } } else { { 0f } },
+                            offsetYProvider = if (isTopCard) { { offsetY.value + dragDeltaY } } else { { 0f } },
                             horizontalThreshold = horizontalThresholdPx,
                             verticalThreshold = verticalThresholdPx,
                             onPhotoClick = if (isTopCard) onPhotoClick else null
@@ -347,8 +360,8 @@ fun SwipeCardDeck(
 @Composable
 private fun PhotoCardContent(
     photo: Photo,
-    offsetX: Float,
-    offsetY: Float,
+    offsetXProvider: () -> Float,
+    offsetYProvider: () -> Float,
     horizontalThreshold: Float,
     verticalThreshold: Float,
     onPhotoClick: ((Photo) -> Unit)? = null,
@@ -386,8 +399,8 @@ private fun PhotoCardContent(
 
         // 3. 리액티브 제스처 피드백 오버레이 (Left / Right / Up)
         SwipeDirectionOverlay(
-            offsetX = offsetX,
-            offsetY = offsetY,
+            offsetXProvider = offsetXProvider,
+            offsetYProvider = offsetYProvider,
             horizontalThreshold = horizontalThreshold,
             verticalThreshold = verticalThreshold
         )
@@ -453,163 +466,181 @@ private fun CardMetadataBar(
 }
 
 /**
- * 스와이프 제스처 방향별 실시간 비주얼 피드백 및 스탬프 뱃지
+ * 스와이프 제스처 방향별 실시간 비주얼 피드백 및 스탬프 뱃지 (Draw Phase 최적화)
  */
 @Composable
 private fun BoxScope.SwipeDirectionOverlay(
-    offsetX: Float,
-    offsetY: Float,
+    offsetXProvider: () -> Float,
+    offsetYProvider: () -> Float,
     horizontalThreshold: Float,
     verticalThreshold: Float
 ) {
-    val isUpSwipe = offsetY < -30f && abs(offsetY) > abs(offsetX)
-    val isRightSwipe = offsetX > 20f && !isUpSwipe
-    val isLeftSwipe = offsetX < -20f && !isUpSwipe
+    // 그라디언트 브러시 인스턴스는 1회만 캐싱 생성 (매 드래그마다 생성 방지)
+    val keepBrush = remember {
+        Brush.radialGradient(
+            colors = listOf(CleanMint.copy(alpha = 0.7f), Color.Transparent)
+        )
+    }
+    val trashBrush = remember {
+        Brush.radialGradient(
+            colors = listOf(VividCoral.copy(alpha = 0.7f), Color.Transparent)
+        )
+    }
+    val moveBrush = remember {
+        Brush.verticalGradient(
+            colors = listOf(OceanBlue.copy(alpha = 0.8f), Color.Transparent)
+        )
+    }
 
-    when {
-        // ▶ 우측: 보관 (KEEP) - Clean Mint
-        isRightSwipe -> {
-            val progress = (offsetX / horizontalThreshold).coerceIn(0f, 0.85f)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                CleanMint.copy(alpha = progress * 0.7f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-            )
-            // 좌측 상단 보관 스탬프 뱃지 (+12도 회전)
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(20.dp)
-                    .rotate(12f)
-                    .graphicsLayer {
-                        val stampScale = (progress * 1.2f).coerceIn(0.5f, 1.1f)
-                        scaleX = stampScale
-                        scaleY = stampScale
-                        alpha = progress.coerceIn(0f, 1f)
-                    }
-                    .border(3.dp, CleanMint, RoundedCornerShape(12.dp))
-                    .background(CleanMint.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Favorite,
-                        contentDescription = "보관",
-                        tint = CleanMint,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "보관",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = CleanMint,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+    // ▶ 1. 우측: 보관 (KEEP) - Clean Mint
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val offX = offsetXProvider()
+                val offY = offsetYProvider()
+                val isUp = offY < -30f && abs(offY) > abs(offX)
+                val isRight = offX > 20f && !isUp
+                alpha = if (isRight) {
+                    (offX / horizontalThreshold).coerceIn(0f, 0.85f)
+                } else 0f
             }
+            .background(keepBrush)
+    )
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .padding(20.dp)
+            .rotate(12f)
+            .graphicsLayer {
+                val offX = offsetXProvider()
+                val offY = offsetYProvider()
+                val isUp = offY < -30f && abs(offY) > abs(offX)
+                val isRight = offX > 20f && !isUp
+                val progress = if (isRight) (offX / horizontalThreshold).coerceIn(0f, 1f) else 0f
+                val stampScale = (progress * 1.2f).coerceIn(0.5f, 1.1f)
+                scaleX = stampScale
+                scaleY = stampScale
+                alpha = progress
+            }
+            .border(3.dp, CleanMint, RoundedCornerShape(12.dp))
+            .background(CleanMint.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Default.Favorite,
+                contentDescription = "보관",
+                tint = CleanMint,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "보관",
+                style = MaterialTheme.typography.titleMedium,
+                color = CleanMint,
+                fontWeight = FontWeight.Bold
+            )
         }
+    }
 
-        // ◀ 좌측: 삭제 (TRASH) - Vivid Coral
-        isLeftSwipe -> {
-            val progress = (abs(offsetX) / horizontalThreshold).coerceIn(0f, 0.85f)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                VividCoral.copy(alpha = progress * 0.7f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-            )
-            // 우측 상단 삭제 스탬프 뱃지 (-12도 회전)
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(20.dp)
-                    .rotate(-12f)
-                    .graphicsLayer {
-                        val stampScale = (progress * 1.2f).coerceIn(0.5f, 1.1f)
-                        scaleX = stampScale
-                        scaleY = stampScale
-                        alpha = progress.coerceIn(0f, 1f)
-                    }
-                    .border(3.dp, VividCoral, RoundedCornerShape(12.dp))
-                    .background(VividCoral.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "삭제",
-                        tint = VividCoral,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "삭제",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = VividCoral,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+    // ◀ 2. 좌측: 삭제 (TRASH) - Vivid Coral
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val offX = offsetXProvider()
+                val offY = offsetYProvider()
+                val isUp = offY < -30f && abs(offY) > abs(offX)
+                val isLeft = offX < -20f && !isUp
+                alpha = if (isLeft) {
+                    (abs(offX) / horizontalThreshold).coerceIn(0f, 0.85f)
+                } else 0f
             }
+            .background(trashBrush)
+    )
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(20.dp)
+            .rotate(-12f)
+            .graphicsLayer {
+                val offX = offsetXProvider()
+                val offY = offsetYProvider()
+                val isUp = offY < -30f && abs(offY) > abs(offX)
+                val isLeft = offX < -20f && !isUp
+                val progress = if (isLeft) (abs(offX) / horizontalThreshold).coerceIn(0f, 1f) else 0f
+                val stampScale = (progress * 1.2f).coerceIn(0.5f, 1.1f)
+                scaleX = stampScale
+                scaleY = stampScale
+                alpha = progress
+            }
+            .border(3.dp, VividCoral, RoundedCornerShape(12.dp))
+            .background(VividCoral.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Default.Delete,
+                contentDescription = "삭제",
+                tint = VividCoral,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "삭제",
+                style = MaterialTheme.typography.titleMedium,
+                color = VividCoral,
+                fontWeight = FontWeight.Bold
+            )
         }
+    }
 
-        // ▲ 상단: 폴더 이동 (MOVE TO FOLDER) - Ocean Blue
-        isUpSwipe -> {
-            val progress = (abs(offsetY) / abs(verticalThreshold)).coerceIn(0f, 0.85f)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                OceanBlue.copy(alpha = progress * 0.8f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-            )
-            // 중앙 폴더 지정 캡슐 뱃지 (상단 드래그 시에도 카드 중앙에 위치하여 화면 밖으로 가려지지 않고 선명하게 노출)
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .graphicsLayer {
-                        val pillScale = (progress * 1.15f).coerceIn(0.7f, 1.15f)
-                        scaleX = pillScale
-                        scaleY = pillScale
-                        alpha = progress.coerceIn(0f, 1f)
-                    }
-                    .border(2.5.dp, OceanBlue, CircleShape)
-                    .background(OceanBlue.copy(alpha = 0.6f), CircleShape)
-                    .padding(horizontal = 22.dp, vertical = 12.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Folder,
-                        contentDescription = "폴더 이동",
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "폴더 이동",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+    // ▲ 3. 상단: 폴더 이동 (MOVE TO FOLDER) - Ocean Blue
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val offX = offsetXProvider()
+                val offY = offsetYProvider()
+                val isUp = offY < -30f && abs(offY) > abs(offX)
+                alpha = if (isUp) {
+                    (abs(offY) / abs(verticalThreshold)).coerceIn(0f, 0.85f)
+                } else 0f
             }
+            .background(moveBrush)
+    )
+    Box(
+        modifier = Modifier
+            .align(Alignment.Center)
+            .graphicsLayer {
+                val offX = offsetXProvider()
+                val offY = offsetYProvider()
+                val isUp = offY < -30f && abs(offY) > abs(offX)
+                val progress = if (isUp) (abs(offY) / abs(verticalThreshold)).coerceIn(0f, 1f) else 0f
+                val pillScale = (progress * 1.15f).coerceIn(0.7f, 1.15f)
+                scaleX = pillScale
+                scaleY = pillScale
+                alpha = progress
+            }
+            .border(2.5.dp, OceanBlue, CircleShape)
+            .background(OceanBlue.copy(alpha = 0.6f), CircleShape)
+            .padding(horizontal = 22.dp, vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Default.Folder,
+                contentDescription = "폴더 이동",
+                tint = Color.White,
+                modifier = Modifier.size(24.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "폴더 이동",
+                style = MaterialTheme.typography.titleLarge,
+                color = Color.White,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }
