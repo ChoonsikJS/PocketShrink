@@ -330,7 +330,7 @@ class PhotoRepositoryImpl @Inject constructor(
                     totalSizeBytes = if (item.realtimePhotoCount > 0) item.realtimeTotalSize else 0L,
                     coverPhotoUri = item.latestPhotoUri ?: base.coverPhotoUri
                 )
-            }
+            }.distinctBy { "${it.name.lowercase().trim()}_${it.relativePath.lowercase().trim('/')}" }
         }
     }
 
@@ -368,12 +368,15 @@ class PhotoRepositoryImpl @Inject constructor(
             // 보조 스캔: 실제 물리 디렉토리가 존재하는 서브폴더 보존 및 실측값 보정
             runCatching { scanPhysicalFolders(scannedFolders) }
 
-            database.folderDao().upsertFolders(scannedFolders.map { it.toEntity() })
-            val activeBucketIds = scannedFolders.map { it.bucketId }
+            // 중복 방어: 혹시라도 scanPhysicalFolders 이후 이름/상대경로 중복이 있다면 1개로 distinctBy
+            val distinctFolders = scannedFolders.distinctBy {
+                "${it.name.lowercase().trim()}_${it.relativePath.lowercase().trim('/')}"
+            }
+
+            database.folderDao().upsertFolders(distinctFolders.map { it.toEntity() })
+            val activeBucketIds = distinctFolders.map { it.bucketId }
             if (activeBucketIds.isNotEmpty()) {
-                activeBucketIds.chunked(500).forEach { chunk ->
-                    database.folderDao().deleteFoldersNotIn(chunk)
-                }
+                database.folderDao().deleteFoldersNotIn(activeBucketIds)
             }
         }
 

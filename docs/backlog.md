@@ -6,15 +6,15 @@
 
 ## 📌 스프린트 상태 요약 (Sprint Status)
 
-- **스프린트 명칭**: **Sprint 3.6 (앨범 실시간 동기화, 압축 백그라운드 UX, 폴더 정리 다이얼로그)**
+- **스프린트 명칭**: **Sprint 3.7 (앨범/폴더 3중 복제 노출 이슈 근본 해결)**
 - **스프린트 기간**: 2026-10-07 (완료 ✅)
-- **스프린트 달성률**: **100% 달성 완료 (총 4건 완료: `SYNC-01`, `COMP-01`, `COMP-02`, `CLEAN-01`)**
+- **스프린트 달성률**: **100% 달성 완료 (총 4건 완료: `DEDUP-01`, `DEDUP-02`, `DEDUP-03`, `BUILD-01`)**
 - **스프린트 성과 요약**:
-  1. **앨범 목록 사진 수 실시간 Reactive 집계 (`SYNC-01`)**: `FolderDao` LEFT JOIN 쿼리(`FolderWithRealtimeCount`)를 통해 폴더 진입 전에도 0ms 즉각 사진 수 및 최신 커버 사진이 실시간 동기화.
-  2. **비차단 전역 압축 진행률 관리자 구축 (`COMP-01`)**: 싱글톤 `ArchiveProgressManager` 구축, `MutableStateFlow.update` 원자적 동시성 제어로 IO 스레드(압축 엔진)와 Main 스레드(UI) 간 충돌 차단.
-  3. **실시간 진행률 팝업 및 '백그라운드로 전환' 미니 플로팅 캡슐 바 (`COMP-02`)**: 압축 중 멍하니 기다리지 않고 백그라운드 전환 버튼으로 팝업을 닫고 하단 미니 바로 최소화하여 다른 폴더 및 화면 자유 탐색 가능.
-  4. **폴더 전수 압축 시 빈 폴더 삭제 & 팟샤 보관함 이동 다이얼로그 (`CLEAN-01`)**: 폴더 내 전체 사진 압축 시 원본 폴더 자동 삭제 및 ZIP 파일을 전용 보관함(`PocketShrink/Archives`)으로 이동할지 확인하는 다이얼로그 및 무결성 파이프라인 완성.
-  5. **단위 테스트 & 빌드 전수 통과**: 33개 작업 100% 통과, 최신 APK PC 바탕화면(`PocketShrink_테스트.apk`) 배포 완료.
+  1. **MediaStoreScanner 단일 폴더 정규화 (`DEDUP-01`)**: 안드로이드 스토리지 경로 해시 파편화(`/storage/emulated/0/`, `/sdcard/`, `/storage/self/primary/`)를 `getCanonicalFolderKey`로 단일 통합하고 물리 폴더당 최다 사진을 가진 대표 Bucket ID로 정규화.
+  2. **DB 레거시 중복 Bucket ID 자동 정리 & Flow 방어 (`DEDUP-02`)**: `getAllFolders()` Flow에서 동일 정규화 경로 기준 `distinctBy` 방어선 구축 및 `syncMediaStore()` 시 레거시 중복 Bucket ID 자동 삭제.
+  3. **단위 테스트 100% 통과 입증 (`DEDUP-03`)**: `FolderDeduplicationTest`를 통해 다중 Bucket ID 폴더 병합, 정규화 키 추출, 용량/사진 수 무손실 보존 검증 완료.
+  4. **최신 테스트 APK 빌드 및 바탕화면 배포 (`BUILD-01`)**: 사장님 PC 바탕화면에 `PocketShrink_테스트.apk` 즉시 내보내기 완료.
+  5. **내일 할일 Backlog 등록 (`Sprint 3.8`)**: 스크린샷 보관 제외, 보관함 전용 뷰어, 앨범 상단 퀵 바, 전체화면 클립보드 아이콘, 새로고침 셧다운 디버깅, 0장 표시 이슈 6대 과제 리스트업 완료.
 
 ---
 
@@ -388,19 +388,35 @@ TypeSafe AI Jev System One 아키텍처 판단(`optimal_min_cell_size: 105.dp`, 
 
 ---
 
-### 20. Sprint 3.7: 앨범/폴더 3중 복제 노출 이슈 근본 해결 (Remote 진행 예정) ⚡
+### 20. Sprint 3.7: 앨범/폴더 3중 복제 노출 이슈 근본 해결 ⚡ (100% 달성 완료 ✅)
 
-사장님 피드백(특정 폴더들이 3개씩 보이는 현상 원인 규명 및 개선 계획 수립) 반영:
+사장님 피드백(카메라/스크린샷 폴더 등이 3개씩 복제되어 나타나는 현상 원인 규명 및 근본 해결) 완료:
 
 | Task ID | 우선순위 | 분야 | 담당 에이전트 | 작업 항목 및 기술 명세 | 상태 |
 | :--- | :---: | :---: | :--- | :--- | :---: |
-| **`DEDUP-01`** | **P0** | Core/Scanner | `android_core_dev` | **MediaStoreScanner 단일 폴더 정규화**: `photos.groupBy { getCanonicalFolderKey(it) }` 정규화 키 추출 및 물리 디렉토리당 대표 Bucket ID 1건으로 그룹화 (`MediaStoreScanner.kt`) | **To-Do** ⏳ |
-| **`DEDUP-02`** | **P0** | Core/DB | `android_core_dev` | **DB 레거시 중복 폴더 정리 & Flow 방어**: `getAllFolders()` Flow에서 동일 폴더 `distinctBy` 적용 및 `syncMediaStore()` 시 레거시 중복 Bucket ID 자동 제거 (`PhotoRepositoryImpl.kt`, `FolderDao.kt`) | **To-Do** ⏳ |
-| **`DEDUP-03`** | **P0** | QA/Test | `android_core_dev` | **단위 테스트 작성 및 검증**: 다중 Bucket ID 폴더 병합 및 Flow 중복 제거 단위 테스트 100% 통과 입증 (`FolderDeduplicationTest.kt`) | **To-Do** ⏳ |
+| **`DEDUP-01`** | **P0** | Core/Scanner | `android_core_dev` | **MediaStoreScanner 단일 폴더 정규화**: `photos.groupBy { getCanonicalFolderKey(it) }` 정규화 키 추출 및 물리 디렉토리당 최다 사진 Bucket ID 1건으로 대표 그룹화 (`MediaStoreScanner.kt`) | **Done** ✅ |
+| **`DEDUP-02`** | **P0** | Core/DB | `android_core_dev` | **DB 레거시 중복 폴더 정리 & Flow 방어**: `getAllFolders()` Flow에서 동일 폴더 `distinctBy` 적용 및 `syncMediaStore()` 시 레거시 중복 Bucket ID 자동 제거, `deleteFoldersByIds` DAO 추가 (`PhotoRepositoryImpl.kt`, `FolderDao.kt`) | **Done** ✅ |
+| **`DEDUP-03`** | **P0** | QA/Test | `android_core_dev` | **단위 테스트 작성 및 검증**: 다중 Bucket ID 폴더 병합, 정규화 키, 상대 경로 추출 및 Flow 중복 제거 단위 테스트 100% 통과 입증 (`FolderDeduplicationTest.kt`) | **Done** ✅ |
+| **`BUILD-01`** | **P0** | Build/Deploy | `android_core_dev` | **최신 APK 빌드 & 바탕화면 배포**: `./gradlew assembleDebug` 빌드 및 사장님 PC 바탕화면(`PocketShrink_테스트.apk`) 즉시 내보내기 | **Done** ✅ |
 
 ---
 
-### 21. Future Backlog (P2 Future Enhancements) 🚀
+### 21. Sprint 3.8: 스크린샷 보관/상단 바/뷰어 클립보드/새로고침 안정화 (내일 할일 Backlog) 🚀
+
+사장님 지시 사항 5대 개선 과제 리스트업 (별도 사전 구현 없이 작업 목록화 완료):
+
+| Task ID | 우선순위 | 분야 | 담당 에이전트 | 작업 항목 | 비고 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`SWIPE-KEEP-01`** | **P0** | Core/UI | `android_core_dev` | **스크린샷 정리 보관 사진 스와이프 재노출 방지**: 보관하기(오른쪽 스와이프) 한 사진들은 다시 스와이프창에 안 뜨도록 필터링 | 내일 착수 |
+| **`KEEP-VIEW-01`** | **P0** | Feature | `android_ui_dev` | **보관하기 한 사진 전용 보기 화면 신설**: 스와이프에서 보관하기 한 사진들을 따로 모아볼 수 있는 전용 공간 구축 | 내일 착수 |
+| **`KEEP-BAR-01`** | **P0** | UI/UX | `ui_ux_designer` + `android_ui_dev` | **정리하기(앨범) 탭 상단 보관 사진 모음 바 신설**: 앨범/기타폴더/최근사진/스크린샷에서 보관한 사진들을 앨범탭 상단에 바 형태(아카이브 보는 형태)로 모아보기 | 내일 착수 |
+| **`CLIP-01`** | **P1** | Feature | `android_ui_dev` | **전체화면 뷰어 우상단 클립보드 저장 아이콘 탑재**: 스와이프창/앨범창에서 사진을 탭해 전체화면으로 볼 때 우측 상단에 클립보드 저장 아이콘 배치 | 내일 착수 |
+| **`REFRESH-FIX-01`**| **P0** | Core/Crash | `android_core_dev` | **정리하기 탭 새로고침 앱 셧다운 이슈 해결**: 새로고침 버튼 누르면 앱이 종료되는 현상 원인 규명 및 로직 수정 (또는 기능 개편) | 내일 착수 |
+| **`COUNT-FIX-01`** | **P0** | Core/DB | `android_core_dev` | **폴더/앨범 0장 표시 이슈 보정**: 목록에서 0장으로 표시되나 진입 시 사진이 존재하는 불일치 이슈 디버깅 및 해결 | 내일 착수 |
+
+---
+
+### 22. Future Backlog (P2 Future Enhancements) 🚀
 
 향후 고도화할 P2 태스크 목록입니다:
 

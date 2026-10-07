@@ -80,6 +80,9 @@ interface FolderDao {
     @Query("DELETE FROM folders WHERE bucket_id NOT IN (:activeBucketIds)")
     suspend fun deleteFoldersNotIn(activeBucketIds: List<String>)
 
+    @Query("DELETE FROM folders WHERE bucket_id IN (:bucketIds)")
+    suspend fun deleteFoldersByIds(bucketIds: List<String>)
+
     @Query("DELETE FROM folders")
     suspend fun deleteAllFolders()
 }

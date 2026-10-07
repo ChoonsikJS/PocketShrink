@@ -51,6 +51,37 @@ class MediaStoreScanner @Inject constructor(
             }
             list.toTypedArray()
         }
+
+        /**
+         * 사진의 파일 경로를 바탕으로 정규화된 상대 경로를 추출합니다.
+         */
+        fun getCanonicalFolderKey(photo: Photo): String {
+            val rawPath = photo.filePath.replace('\\', '/')
+            val relPath = when {
+                rawPath.contains("/storage/emulated/0/") -> rawPath.substringAfter("/storage/emulated/0/").substringBeforeLast('/', "")
+                rawPath.contains("/sdcard/") -> rawPath.substringAfter("/sdcard/").substringBeforeLast('/', "")
+                rawPath.contains("/storage/self/primary/") -> rawPath.substringAfter("/storage/self/primary/").substringBeforeLast('/', "")
+                rawPath.isNotBlank() && rawPath.contains('/') -> rawPath.substringBeforeLast('/', "")
+                else -> photo.bucketName
+            }.trim('/').lowercase()
+
+            return if (relPath.isNotBlank()) relPath else photo.bucketName.trim().lowercase()
+        }
+
+        /**
+         * 파일 경로에서 가상 스토리지 접두사를 제거한 깨끗한 상대 경로를 추출합니다.
+         */
+        fun extractCleanRelativePath(filePath: String, bucketName: String): String {
+            val rawPath = filePath.replace('\\', '/')
+            val relPath = when {
+                rawPath.contains("/storage/emulated/0/") -> rawPath.substringAfter("/storage/emulated/0/").substringBeforeLast('/', "")
+                rawPath.contains("/sdcard/") -> rawPath.substringAfter("/sdcard/").substringBeforeLast('/', "")
+                rawPath.contains("/storage/self/primary/") -> rawPath.substringAfter("/storage/self/primary/").substringBeforeLast('/', "")
+                rawPath.isNotBlank() && rawPath.contains('/') -> rawPath.substringBeforeLast('/', "")
+                else -> bucketName
+            }.trim('/')
+            return if (relPath.isNotBlank()) relPath else bucketName
+        }
     }
 
     /**
@@ -182,26 +213,21 @@ class MediaStoreScanner @Inject constructor(
             if (photosResult is AppResult.Error) return@withContext photosResult
             (photosResult as AppResult.Success).data
         }
-        val folderMap = photos.groupBy { it.bucketId }
+        val folderMap = photos.groupBy { getCanonicalFolderKey(it) }
 
-        val folders = folderMap.map { (bucketId, bucketPhotos) ->
+        val folders = folderMap.map { (_, bucketPhotos) ->
+            // 최다 빈도 bucketId를 대표 ID로 선정
+            val primaryBucketId = bucketPhotos.groupBy { it.bucketId }
+                .maxByOrNull { it.value.size }?.key ?: bucketPhotos.first().bucketId
             val first = bucketPhotos.first()
-            val cleanRelPath = when {
-                first.filePath.contains("/storage/emulated/0/") -> {
-                    first.filePath.substringAfter("/storage/emulated/0/").substringBeforeLast('/', "")
-                }
-                first.filePath.isNotBlank() -> {
-                    first.filePath.substringBeforeLast('/', "")
-                }
-                else -> first.bucketName
-            }
+            val cleanRelPath = extractCleanRelativePath(first.filePath, first.bucketName)
 
             val resolvedName = first.bucketName.ifBlank {
                 cleanRelPath.substringAfterLast('/').ifBlank { "기본 저장소" }
             }
 
             Folder(
-                bucketId = bucketId,
+                bucketId = primaryBucketId,
                 bucketName = resolvedName,
                 relativePath = cleanRelPath,
                 photoCount = bucketPhotos.size,
