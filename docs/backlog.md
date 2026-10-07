@@ -400,7 +400,25 @@ TypeSafe AI Jev System One 아키텍처 판단(`optimal_min_cell_size: 105.dp`, 
 
 ---
 
-### 21. Future Backlog (P2 Future Enhancements) 🚀
+### 21. Sprint 3.9: 13대 UI 렉/프레임 드랍/ANR 병목 전면 해소 ⚡ (100% 달성 완료 ✅)
+
+사장님 지시("코드리뷰해서 렉 취약점 찾아봐" ➔ "다 진행해" ➔ 2차 "진행") 13대 취약점 전면 해결 완료:
+
+| Task ID | 우선순위 | 분야 | 담당 에이전트 | 작업 항목 및 기술 명세 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`PERF-01`** | **P0** | UI/Image | `android_ui_dev` | **Coil 전역 및 화면별 crossfade(false) 통일**: 고주사율(120Hz) 스크롤 시 알파 블렌딩 오버헤드 원천 제거 (`PocketShrinkApplication.kt`, `CleanupHubScreen.kt`, `FolderOrganizerScreen.kt`, `SwipeCleanupScreen.kt`) | **Done** ✅ |
+| **`PERF-02`** | **P0** | Core/DB | `android_core_dev` | **Room 쿼리 비인덱스 풀 스캔 제거**: `FolderDao`의 bucket_name 매칭 OR 조건 제거 및 bucket_id 인덱스 직결 조인, `PhotoDao` 와일드카드 LIKE 풀 스캔 제거 (`FolderDao.kt`, `PhotoDao.kt`) | **Done** ✅ |
+| **`PERF-03`** | **P0** | Core/Arch | `android_core_dev` | **정리하기 탭 CPU 백그라운드 분리**: 5개 Flow 결합 및 수천 장 사진의 월별 그룹화/정렬을 워커 스레드로 이관 (`flowOn(Dispatchers.Default)`) | **Done** ✅ |
+| **`PERF-04`** | **P0** | UI/Compose | `android_ui_dev` | **폴더 상세 썸네일 컴포저블 분리**: 사진 체크/선택 시 전체 그리드 리컴포지션 방지 격리 컴포저블 (`PhotoGridThumbnailItem`) | **Done** ✅ |
+| **`PERF-05`** | **P0** | Core/DB | `android_core_dev` | **SQLite Write Lock 독점 방지 & syncMutex**: `syncMutex.tryLock()`으로 중복 스캔 차단, `entities.chunked(300)` 청킹 트랜잭션으로 UI 쿼리 기아 해소 (`PhotoRepositoryImpl.kt`) | **Done** ✅ |
+| **`PERF-06`** | **P0** | UI/Gesture | `android_ui_dev` | **전체화면 뷰어 드래그/줌 제스처 최적화**: 닫기 드래그 시 고빈도 코루틴 launch 제거, 핀치 줌 시 다이얼로그 전체 Recomposition 차단 (`FullScreenPhotoViewerDialog.kt`) | **Done** ✅ |
+| **`PERF-07`** | **P0** | Core/Perf | `android_core_dev` | **날짜 포맷팅 GC Churn 제거**: 1만 번의 `SimpleDateFormat` 호출을 일자별 `dayKey` 기반 O(1) 캐시 캘린더 연산으로 최적화 (`CleanupHubViewModel.kt`) | **Done** ✅ |
+| **`PERF-08`** | **P0** | Core/DB | `android_core_dev` | **폴더 커버 서브쿼리용 복합 커버링 인덱스 구축**: `Index(["bucket_id", "is_trash_pending", "is_archived", "date_taken_epoch_ms"])` 추가 및 DB v5 마이그레이션 (`PhotoEntity.kt`, `AppDatabase.kt`, `AppModule.kt`) | **Done** ✅ |
+| **`PERF-09`** | **P0** | Build/Deploy | `android_core_dev` | **전체 단위 테스트 100% 통과 & 최신 APK 바탕화면 배포**: 27개 단위 테스트 통과 및 `PocketShrink_테스트.apk` 바탕화면 갱신 완료 | **Done** ✅ |
+
+---
+
+### 22. Future Backlog (P2 Future Enhancements) 🚀
 
 향후 고도화할 P2 태스크 목록입니다:
 
