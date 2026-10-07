@@ -21,9 +21,15 @@ This workspace uses the **Superpowers** skills library located in `.agent/skills
 
 ---
 
-## ⚡ Core Rule: Check Skills Before Acting
+## ⚡ Core Rule: Check Skills Before Acting & Autonomous Jev Decision
 
 **Before any response or action**, check if a relevant skill applies. If there's even a 1% chance a skill applies, read it via `view_file` on its `SKILL.md` and follow it exactly.
+
+**⚡ Autonomous Jev Decision Trigger (No explicit prompt needed)**:
+Even if the user does NOT explicitly ask for `/jev-triage`, automatically execute Jev System One CLI (`node .agent/tools/jev-backlog-triage.mjs`) in the following high-efficiency scenarios:
+1. **New Complex Requirement / Feature Idea**: Run `node .agent/tools/jev-backlog-triage.mjs query "<requirement>"` to instantly obtain optimal agent assignment, decision type, complexity (1~10), and ADR necessity.
+2. **Backlog Breakdown & Sprint Planning (`/write-plan`)**: Run `node .agent/tools/jev-backlog-triage.mjs backlog` to batch-triage pending tasks to suitable team agents.
+3. **App Crash / Stacktrace Log**: Run `node .agent/tools/jev-backlog-triage.mjs crash "<log>"` to triage the fault domain, severity, and fatality in 70ms before starting `/debug`.
 
 **Exception:** Skip the skill check for trivial tasks — simple factual questions, one-line answers, or requests that clearly involve zero implementation. If in doubt, check anyway.
 
@@ -34,6 +40,7 @@ This workspace uses the **Superpowers** skills library located in `.agent/skills
 ### 🔄 Development Workflow
 | Skill | Path | When to Use |
 |---|---|---|
+| `jev-triage` / `jev-agent-router` | `.agent/skills/jev-triage/SKILL.md` | Autonomous backlog triage, query routing, and crash domain diagnosis via Jev System One |
 | `brainstorming` | `.agent/skills/brainstorming/SKILL.md` | Before ANY creative work — adding features, building components, modifying behavior |
 | `writing-plans` | `.agent/skills/writing-plans/SKILL.md` | After design is approved — break work into 2-5 min tasks |
 | `executing-plans` | `.agent/skills/executing-plans/SKILL.md` | When running a plan in batches with human checkpoints |

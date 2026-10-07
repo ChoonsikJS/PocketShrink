@@ -93,3 +93,9 @@ Iamside/
 2. **사전 검증 (Verification Before Completion)**: 완료를 선언하기 전에 `./gradlew test` 또는 Compose `@Preview`를 통해 실제 동작을 입증해야 합니다.
 3. **지속적 문서 동기화**: 모든 주요 요구사항 및 결정사항은 `scrum_secretary`를 통해 `docs/meetings/`와 `docs/backlog.md`에 실시간 반영됩니다.
 4. **단방향 데이터 흐름 (UDF)**: UI는 불변의 `UiState`를 관찰하고, 이벤트는 상위(ViewModel)로 단방향 전달합니다.
+5. **자율적 Jev AI 선제 트리아지 (Autonomous Jev Triage ⚡)**:
+   - 사용자가 별도로 요청하지 않아도, 아래 상황에서는 효율성을 위해 에이전트가 선제적으로 Jev CLI 도구를 즉시 실행하여 객관적인 판정을 내립니다:
+     - 💡 **새 요구사항 / 복합 기능 인입 시**: `node .agent/tools/jev-backlog-triage.mjs query "<요구사항>"` → 담당 에이전트, 결정 유형, 복잡도, ADR 필요 여부 즉시 판정
+     - 📋 **스프린트 계획 수립 및 백로그 분해(`/write-plan`) 시**: `node .agent/tools/jev-backlog-triage.mjs backlog` → 미완료 태스크 일괄 트리아지 및 최적 에이전트 배정
+     - 💥 **앱 크래시 로그 / Logcat 발생 시**: `node .agent/tools/jev-backlog-triage.mjs crash "<로그>"` → 70ms 만에 결함 영역(DB, Storage, UI 등) 및 심각도 선제 진단
+

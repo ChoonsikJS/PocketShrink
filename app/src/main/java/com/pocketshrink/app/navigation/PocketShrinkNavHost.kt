@@ -373,8 +373,10 @@ fun PocketShrinkNavHost(
                     }
                 }
 
+                val archiveProgressState by viewModel.archiveProgressManager.progressState.collectAsStateWithLifecycle()
                 FolderOrganizerScreen(
                     uiState = uiState,
+                    archiveProgressState = archiveProgressState,
                     onEvent = viewModel::onEvent,
                     onNavigateToSwipe = {
                         navController.navigate(Screen.SwipeAll.route)
@@ -466,8 +468,10 @@ fun PocketShrinkNavHost(
                     }
                 }
 
+                val archiveProgressState by viewModel.archiveProgressManager.progressState.collectAsStateWithLifecycle()
                 FolderDetailScreen(
                     uiState = uiState,
+                    archiveProgressState = archiveProgressState,
                     onEvent = viewModel::onEvent
                 )
             }

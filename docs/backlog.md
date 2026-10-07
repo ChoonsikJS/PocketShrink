@@ -6,14 +6,15 @@
 
 ## 📌 스프린트 상태 요약 (Sprint Status)
 
-- **스프린트 명칭**: **Sprint 3.5 (스와이프 제스처 엔진 복구 및 스크린샷 300장 배치 자동 페이징)**
-- **스프린트 기간**: 2026-10-06 (완료 ✅)
-- **스프린트 달성률**: **100% 달성 완료 (총 4건 완료: `SWIPE-01` ~ `SWIPE-04`)**
+- **스프린트 명칭**: **Sprint 3.6 (앨범 실시간 동기화, 압축 백그라운드 UX, 폴더 정리 다이얼로그)**
+- **스프린트 기간**: 2026-10-07 (완료 ✅)
+- **스프린트 달성률**: **100% 달성 완료 (총 4건 완료: `SYNC-01`, `COMP-01`, `COMP-02`, `CLEAN-01`)**
 - **스프린트 성과 요약**:
-  1. **스와이프 제스처 엔진 클로저 버그 해결 (`SWIPE-01`)**: `SwipeCardDeck.kt`의 `onDragEnd`에서 컴포저블 최초 평가 원시 `0.0f` 클로저 캡처 버그를 `currentBaseX + currentDeltaX` 실시간 동적 상태 평가로 완전 교체하여 140ms 고속 퇴장 및 좌/우/상단 액션 복구.
-  2. **스크린샷 배치 단위 300장 상향 (`SWIPE-02`)**: `PhotoRepository`, `PhotoDao` 쿼리 리밋을 300장으로 상향(`getRecentScreenshots(300)`).
-  3. **삭제 검토 우선 오픈 & 다음 배치 자동 연속 로드 (`SWIPE-03`)**: 덱 소진 시 삭제 대기 사진이 있으면 `BatchTrashReviewBottomSheet`를 자동 표출하고, 확정 또는 삭제 부재 시 백그라운드에서 다음 300장을 즉시 자동 로드하는 무중단 연속 페이징 구축.
-  4. **단위 테스트 및 빌드 무결성 검증 (`SWIPE-04`)**: 신규 시나리오 단위 테스트 2건 추가 및 전체 67개 단위 테스트 전수 통과, Debug APK 정상 빌드.
+  1. **앨범 목록 사진 수 실시간 Reactive 집계 (`SYNC-01`)**: `FolderDao` LEFT JOIN 쿼리(`FolderWithRealtimeCount`)를 통해 폴더 진입 전에도 0ms 즉각 사진 수 및 최신 커버 사진이 실시간 동기화.
+  2. **비차단 전역 압축 진행률 관리자 구축 (`COMP-01`)**: 싱글톤 `ArchiveProgressManager` 구축, `MutableStateFlow.update` 원자적 동시성 제어로 IO 스레드(압축 엔진)와 Main 스레드(UI) 간 충돌 차단.
+  3. **실시간 진행률 팝업 및 '백그라운드로 전환' 미니 플로팅 캡슐 바 (`COMP-02`)**: 압축 중 멍하니 기다리지 않고 백그라운드 전환 버튼으로 팝업을 닫고 하단 미니 바로 최소화하여 다른 폴더 및 화면 자유 탐색 가능.
+  4. **폴더 전수 압축 시 빈 폴더 삭제 & 팟샤 보관함 이동 다이얼로그 (`CLEAN-01`)**: 폴더 내 전체 사진 압축 시 원본 폴더 자동 삭제 및 ZIP 파일을 전용 보관함(`PocketShrink/Archives`)으로 이동할지 확인하는 다이얼로그 및 무결성 파이프라인 완성.
+  5. **단위 테스트 & 빌드 전수 통과**: 33개 작업 100% 통과, 최신 APK PC 바탕화면(`PocketShrink_테스트.apk`) 배포 완료.
 
 ---
 
@@ -374,7 +375,32 @@ TypeSafe AI Jev System One 아키텍처 판단(`optimal_min_cell_size: 105.dp`, 
 
 ---
 
-### 19. Future Backlog (P2 Future Enhancements) 🚀
+### 19. Sprint 3.6 (앨범 실시간 동기화, 압축 백그라운드 UX, 폴더 정리 다이얼로그) 🚀 (총 4건 완료)
+
+사장님 피드백 3건(앨범 사진 수 실시간 동기화, 압축 백그라운드 진행 바, 전수 압축 시 폴더 정리 다이얼로그) 반영 및 코드리뷰 최종 승인 완료:
+
+| Task ID | 우선순위 | 분야 | 담당 에이전트 | 작업 항목 및 기술 명세 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`SYNC-01`** | **P0** | Core/DB | `android_core_dev` | **앨범 목록 사진 수 실시간 Reactive 집계**: `FolderDao` 및 `PhotoRepositoryImpl`에서 `folders`와 유효 `photos`를 조인하여 진입 전에도 0ms 즉각 사진 개수 및 커버 사진 동기화 | **Done** ✅ |
+| **`COMP-01`** | **P0** | Core/UX | `android_core_dev` | **전역 압축 진행률 관리자(`ArchiveProgressManager`) 구축**: `onProgress` 연동, 싱글톤 상태 홀더로 진행률(%, 파일수, 파일명) 및 최소화 상태 관리 (StateFlow.update 원자적 동시성 보장) | **Done** ✅ |
+| **`COMP-02`** | **P0** | UI/Comp | `android_ui_dev` | **실시간 진행률 팝업 & 하단 미니 플로팅 캡슐 바 구현**: '백그라운드로 전환' 버튼 클릭 시 팝업 닫히고 하단 미니 바로 전환되어 다른 화면 탐색 가능 | **Done** ✅ |
+| **`CLEAN-01`**| **P0** | Storage/UI | `android_core_dev` + `android_ui_dev` | **폴더 전수 압축 시 팟샤 폴더 이동 및 빈 폴더 삭제 다이얼로그**: 전체 사진 압축 시 원본 폴더 삭제 & ZIP을 `PocketShrink/Archives`로 이동하는 확인 다이얼로그 및 파이프라인 (AppResult 에러 핸들링 및 안전 삭제) | **Done** ✅ |
+
+---
+
+### 20. Sprint 3.7: 앨범/폴더 3중 복제 노출 이슈 근본 해결 (Remote 진행 예정) ⚡
+
+사장님 피드백(특정 폴더들이 3개씩 보이는 현상 원인 규명 및 개선 계획 수립) 반영:
+
+| Task ID | 우선순위 | 분야 | 담당 에이전트 | 작업 항목 및 기술 명세 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`DEDUP-01`** | **P0** | Core/Scanner | `android_core_dev` | **MediaStoreScanner 단일 폴더 정규화**: `photos.groupBy { getCanonicalFolderKey(it) }` 정규화 키 추출 및 물리 디렉토리당 대표 Bucket ID 1건으로 그룹화 (`MediaStoreScanner.kt`) | **To-Do** ⏳ |
+| **`DEDUP-02`** | **P0** | Core/DB | `android_core_dev` | **DB 레거시 중복 폴더 정리 & Flow 방어**: `getAllFolders()` Flow에서 동일 폴더 `distinctBy` 적용 및 `syncMediaStore()` 시 레거시 중복 Bucket ID 자동 제거 (`PhotoRepositoryImpl.kt`, `FolderDao.kt`) | **To-Do** ⏳ |
+| **`DEDUP-03`** | **P0** | QA/Test | `android_core_dev` | **단위 테스트 작성 및 검증**: 다중 Bucket ID 폴더 병합 및 Flow 중복 제거 단위 테스트 100% 통과 입증 (`FolderDeduplicationTest.kt`) | **To-Do** ⏳ |
+
+---
+
+### 21. Future Backlog (P2 Future Enhancements) 🚀
 
 향후 고도화할 P2 태스크 목록입니다:
 

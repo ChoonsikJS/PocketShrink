@@ -230,23 +230,8 @@ class ZipArchiveEngineImpl @Inject constructor(
                 }
 
                 if (isSmartCompression) {
-                    // 스마트 경량화: 비트맵 디코딩 후 80% JPEG로 압축하여 실질 용량 절감
-                    val compressedBytes = runCatching {
-                        val stream = if (File(item.sourceFilePath).exists()) {
-                            FileInputStream(File(item.sourceFilePath))
-                        } else {
-                            contentResolver.openInputStream(item.mediaStoreUri)
-                        }
-                        stream?.use { input ->
-                            val bmp = android.graphics.BitmapFactory.decodeStream(input)
-                            if (bmp != null) {
-                                val baos = java.io.ByteArrayOutputStream()
-                                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, SMART_COMPRESSION_JPEG_QUALITY, baos)
-                                bmp.recycle()
-                                baos.toByteArray()
-                            } else null
-                        }
-                    }.getOrNull()
+                    // 스마트 경량화: inSampleSize 사전 연산으로 OOM 방지 및 80% JPEG 경량화
+                    val compressedBytes = decodeAndCompressSmartBitmap(item)
 
                     if (compressedBytes != null && compressedBytes.isNotEmpty()) {
                         zipFile.addStream(java.io.ByteArrayInputStream(compressedBytes), zipParameters)
@@ -388,22 +373,7 @@ class ZipArchiveEngineImpl @Inject constructor(
                 }
 
                 if (isSmartCompression) {
-                    val compressedBytes = runCatching {
-                        val stream = if (File(item.sourceFilePath).exists()) {
-                            FileInputStream(File(item.sourceFilePath))
-                        } else {
-                            contentResolver.openInputStream(item.mediaStoreUri)
-                        }
-                        stream?.use { input ->
-                            val bmp = android.graphics.BitmapFactory.decodeStream(input)
-                            if (bmp != null) {
-                                val baos = java.io.ByteArrayOutputStream()
-                                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, SMART_COMPRESSION_JPEG_QUALITY, baos)
-                                bmp.recycle()
-                                baos.toByteArray()
-                            } else null
-                        }
-                    }.getOrNull()
+                    val compressedBytes = decodeAndCompressSmartBitmap(item)
 
                     if (compressedBytes != null && compressedBytes.isNotEmpty()) {
                         zipFile.addStream(java.io.ByteArrayInputStream(compressedBytes), zipParameters)
@@ -663,6 +633,56 @@ class ZipArchiveEngineImpl @Inject constructor(
             onSuccess = { AppResult.Success(it) },
             onFailure = { AppResult.Error(AppException.GeneralException(it)) }
         )
+    }
+
+    /**
+     * 108MP 고화질 사진도 OOM 크래시 없이 안전하게 서브샘플링 후 JPEG 경량화 바이트 생성
+     */
+    private fun decodeAndCompressSmartBitmap(item: ZipTargetItem): ByteArray? {
+        return runCatching {
+            fun openStream(): InputStream? {
+                val file = File(item.sourceFilePath)
+                return if (file.exists() && file.isFile) {
+                    FileInputStream(file)
+                } else {
+                    contentResolver.openInputStream(item.mediaStoreUri)
+                }
+            }
+
+            // 1. 해상도만 선측정 (inJustDecodeBounds = true)
+            val boundsOptions = android.graphics.BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            openStream()?.use { input ->
+                android.graphics.BitmapFactory.decodeStream(input, null, boundsOptions)
+            }
+
+            if (boundsOptions.outWidth <= 0 || boundsOptions.outHeight <= 0) return@runCatching null
+
+            // 2. 최대 2048px 기준으로 inSampleSize 안전 연산 (108MP 고화질 및 파노라마 OOM 원천 방지)
+            val maxDimension = 2048
+            var inSampleSize = 1
+            while (maxOf(boundsOptions.outHeight, boundsOptions.outWidth) / (inSampleSize * 2) >= maxDimension) {
+                inSampleSize *= 2
+            }
+
+            // 3. 서브샘플링 적용하여 안전하게 디코딩
+            val decodeOptions = android.graphics.BitmapFactory.Options().apply {
+                this.inSampleSize = inSampleSize
+                inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+            }
+
+            val bmp = openStream()?.use { input ->
+                android.graphics.BitmapFactory.decodeStream(input, null, decodeOptions)
+            }
+
+            if (bmp != null) {
+                val baos = java.io.ByteArrayOutputStream()
+                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, SMART_COMPRESSION_JPEG_QUALITY, baos)
+                bmp.recycle()
+                baos.toByteArray()
+            } else null
+        }.getOrNull()
     }
 
     private fun guessMimeType(fileName: String): String {

@@ -1,6 +1,9 @@
 ---
+name: debug
 description: Debug systematically using a 4-phase process - uses superpowers systematic-debugging skill
 ---
+
+# Systematic Debugging
 
 Read and follow the `systematic-debugging` skill completely:
 

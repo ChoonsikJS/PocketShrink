@@ -1,8 +1,8 @@
 package com.pocketshrink.app.feature.swipe
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -35,12 +35,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -54,7 +55,6 @@ import com.pocketshrink.app.ui.theme.OceanBlue
 import com.pocketshrink.app.ui.theme.PocketShrinkTheme
 import com.pocketshrink.app.ui.theme.UndoPillShape
 import com.pocketshrink.app.ui.theme.VividCoral
-import kotlinx.coroutines.delay
 /**
  * 1-Tap Undo 플로팅 알약 바
  * 5초 카운트다운 게이지와 함께 즉시 원터치 되돌리기(Reverse Spring In)를 지원합니다.
@@ -82,27 +82,20 @@ fun UndoPillBar(
         ) + fadeOut(),
         modifier = modifier
     ) {
-        var progressTarget by remember(isVisible, undoKey) { mutableFloatStateOf(1f) }
+        // 카운트다운 진행값은 draw 단계에서만 읽음 → 5초 동안 리컴포지션/레이아웃 0회
+        val progress = remember(undoKey) { Animatable(1f) }
+        val currentOnTimeout by rememberUpdatedState(onTimeout)
 
         LaunchedEffect(isVisible, undoKey) {
             if (isVisible) {
-                progressTarget = 1f
-                // 다음 프레임에서 0으로 감축 시작
-                delay(16)
-                progressTarget = 0f
-                delay(durationMs)
-                onTimeout()
+                progress.snapTo(1f)
+                progress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = durationMs.toInt(), easing = LinearEasing)
+                )
+                currentOnTimeout()
             }
         }
-
-        val animatedProgress by animateFloatAsState(
-            targetValue = progressTarget,
-            animationSpec = tween(
-                durationMillis = durationMs.toInt(),
-                easing = LinearEasing
-            ),
-            label = "UndoProgress"
-        )
 
         val (icon, iconColor) = when (actionType) {
             UndoActionType.DELETE -> Icons.Default.Delete to VividCoral
@@ -189,20 +182,20 @@ fun UndoPillBar(
                     }
                 }
 
-                // 하단 2dp 시간 제한 타이머 프로그레스 게이지
+                // 하단 2dp 시간 제한 타이머 프로그레스 게이지 (draw 단계에서만 폭 계산)
+                val gaugeColor = MaterialTheme.colorScheme.primary
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(2.dp)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(animatedProgress)
-                            .height(2.dp)
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
-                }
+                        .drawBehind {
+                            drawRect(
+                                color = gaugeColor,
+                                size = Size(size.width * progress.value, size.height)
+                            )
+                        }
+                )
             }
         }
     }

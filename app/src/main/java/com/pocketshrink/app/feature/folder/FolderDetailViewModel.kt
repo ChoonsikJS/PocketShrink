@@ -25,7 +25,9 @@ data class FolderDetailUiState(
     val selectedPhotoIds: Set<Long> = emptySet(),
     val isSelectionModeActive: Boolean = false,
     val isZipSheetOpen: Boolean = false,
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    val isCleanupDialogOpen: Boolean = false,
+    val pendingCleanupArchiveId: String? = null
 ) : UiState {
     val isSelectionMode: Boolean get() = isSelectionModeActive || selectedPhotoIds.isNotEmpty()
     val selectedPhotos: List<Photo> get() = photos.filter { it.id in selectedPhotoIds }
@@ -50,6 +52,10 @@ sealed interface FolderDetailUiEvent : UiEvent {
     data class DeletePhoto(val photo: Photo) : FolderDetailUiEvent
     data class CopyPhoto(val photo: Photo) : FolderDetailUiEvent
     data object NavigateBack : FolderDetailUiEvent
+    data object MinimizeArchiveProgress : FolderDetailUiEvent
+    data object ExpandArchiveProgress : FolderDetailUiEvent
+    data class ConfirmFolderCleanup(val archiveId: String) : FolderDetailUiEvent
+    data object DismissFolderCleanup : FolderDetailUiEvent
 }
 
 sealed interface FolderDetailUiSideEffect : UiSideEffect {
@@ -63,7 +69,8 @@ class FolderDetailViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val photoRepository: PhotoRepository,
     private val archiveRepository: ArchiveRepository,
-    private val clipboardHelper: com.pocketshrink.app.core.util.ClipboardHelper
+    private val clipboardHelper: com.pocketshrink.app.core.util.ClipboardHelper,
+    val archiveProgressManager: com.pocketshrink.app.core.archive.ArchiveProgressManager
 ) : BaseViewModel<FolderDetailUiState, FolderDetailUiEvent, FolderDetailUiSideEffect>(
     initialState = run {
         val rawBucketId = savedStateHandle.get<String>("bucketId") ?: ""
@@ -168,11 +175,19 @@ class FolderDetailViewModel @Inject constructor(
             }
 
             is FolderDetailUiEvent.ConfirmArchive -> {
-                setState { copy(isZipSheetOpen = false, isLoading = true) }
+                val selected = uiState.value.selectedPhotos
+                val isAllPhotosInFolder = selected.size >= uiState.value.photos.size && uiState.value.photos.isNotEmpty()
+                // 압축 착수 즉시 선택 해제하여 하단 미니 바 겹침 및 중복 조작 방지
+                setState {
+                    copy(
+                        isZipSheetOpen = false,
+                        selectedPhotoIds = emptySet(),
+                        isSelectionModeActive = false
+                    )
+                }
                 viewModelScope.launch {
                     val isSmart = event.preset == com.pocketshrink.app.feature.archive.CompressionPreset.SMART_LIGHTWEIGHT
                     val level = if (isSmart) 9 else 5
-                    val selected = uiState.value.selectedPhotos
                     val result = if (event.mergeArchiveId != null) {
                         archiveRepository.mergePhotosToArchive(
                             archiveId = event.mergeArchiveId,
@@ -197,15 +212,50 @@ class FolderDetailViewModel @Inject constructor(
                             }
                             val msg = if (event.mergeArchiveId != null) "기존 아카이브에 병합 완료" else "ZIP 아카이브 생성 완료"
                             emitSideEffect(FolderDetailUiSideEffect.ShowToast(msg))
-                            setState { copy(selectedPhotoIds = emptySet(), isSelectionModeActive = false, isLoading = false) }
+                            if (event.deleteOriginal && isAllPhotosInFolder && event.mergeArchiveId == null) {
+                                setState {
+                                    copy(
+                                        isCleanupDialogOpen = true,
+                                        pendingCleanupArchiveId = result.data.archiveId
+                                    )
+                                }
+                            }
                         }
                         is com.pocketshrink.app.core.common.result.AppResult.Error -> {
                             emitSideEffect(FolderDetailUiSideEffect.ShowToast("압축 실패: ${result.exception.message}"))
-                            setState { copy(isLoading = false) }
                         }
                         else -> {}
                     }
                 }
+            }
+
+            is FolderDetailUiEvent.MinimizeArchiveProgress -> {
+                archiveProgressManager.setMinimized(true)
+            }
+
+            is FolderDetailUiEvent.ExpandArchiveProgress -> {
+                archiveProgressManager.setMinimized(false)
+            }
+
+            is FolderDetailUiEvent.ConfirmFolderCleanup -> {
+                setState { copy(isCleanupDialogOpen = false) }
+                viewModelScope.launch {
+                    when (val moveResult = archiveRepository.moveArchiveToDedicatedFolder(event.archiveId)) {
+                        is com.pocketshrink.app.core.common.result.AppResult.Success -> {
+                            photoRepository.cleanupEmptyFolder(uiState.value.bucketId, uiState.value.folderName)
+                            emitSideEffect(FolderDetailUiSideEffect.ShowToast("'${uiState.value.folderName}' 폴더를 정리하고 ZIP을 팟샤 보관함으로 이동했습니다."))
+                            emitSideEffect(FolderDetailUiSideEffect.NavigateBack)
+                        }
+                        is com.pocketshrink.app.core.common.result.AppResult.Error -> {
+                            emitSideEffect(FolderDetailUiSideEffect.ShowToast("ZIP 이동 실패: ${moveResult.exception.message}"))
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+
+            is FolderDetailUiEvent.DismissFolderCleanup -> {
+                setState { copy(isCleanupDialogOpen = false, pendingCleanupArchiveId = null) }
             }
 
             is FolderDetailUiEvent.NavigateBack -> {

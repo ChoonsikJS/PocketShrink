@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,11 +70,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.pocketshrink.app.domain.model.Folder
 import com.pocketshrink.app.domain.model.Photo
 import com.pocketshrink.app.ui.theme.ActionButtonShape
@@ -302,16 +307,17 @@ private fun RecentPhotosTabContent(
     onStartCleanup: () -> Unit,
     onPhotoClick: (Int) -> Unit = {}
 ) {
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val columnCount = (screenWidthDp / 105).coerceIn(3, 8)
+    val context = LocalContext.current
 
-    LazyColumn(
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 105.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // Hero Card
-        item {
+        item(span = { GridItemSpan(maxLineSpan) }) {
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -391,42 +397,41 @@ private fun RecentPhotosTabContent(
         }
 
         // 최근 사진 미리보기 그리드
-        item {
+        item(span = { GridItemSpan(maxLineSpan) }) {
             Text(
                 text = "최근 사진 미리보기 (${photos.size})",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
             )
         }
 
-        val rows = photos.chunked(columnCount)
-        items(rows) { rowPhotos ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        itemsIndexed(
+            items = photos,
+            key = { _, photo -> photo.id }
+        ) { index, photo ->
+            val thumbnailRequest = remember(photo.uri) {
+                ImageRequest.Builder(context)
+                    .data(photo.uri)
+                    .size(260, 260)
+                    .precision(Precision.INEXACT)
+                    .allowHardware(true)
+                    .crossfade(100)
+                    .build()
+            }
+
+            Box(
+                modifier = Modifier
+                    .aspectRatio(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onPhotoClick(index) }
             ) {
-                rowPhotos.forEach { photo ->
-                    val photoIndex = photos.indexOf(photo).coerceAtLeast(0)
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onPhotoClick(photoIndex) }
-                    ) {
-                        AsyncImage(
-                            model = photo.uri,
-                            contentDescription = photo.fileName,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                }
-                // 빈 공간 채우기
-                repeat(columnCount - rowPhotos.size) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
+                AsyncImage(
+                    model = thumbnailRequest,
+                    contentDescription = photo.fileName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         }
     }
@@ -502,7 +507,17 @@ private fun MonthlyPhotosTabContent(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            val context = LocalContext.current
                             group.previewPhotos.forEach { photo ->
+                                val thumbnailRequest = remember(photo.uri) {
+                                    ImageRequest.Builder(context)
+                                        .data(photo.uri)
+                                        .size(200, 200)
+                                        .precision(Precision.INEXACT)
+                                        .allowHardware(true)
+                                        .crossfade(100)
+                                        .build()
+                                }
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
@@ -510,7 +525,7 @@ private fun MonthlyPhotosTabContent(
                                         .clip(RoundedCornerShape(8.dp))
                                 ) {
                                     AsyncImage(
-                                        model = photo.uri,
+                                        model = thumbnailRequest,
                                         contentDescription = photo.fileName,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()

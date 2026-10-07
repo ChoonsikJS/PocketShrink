@@ -175,6 +175,30 @@ class SwipeTrashReviewLogicTest {
         assertTrue(newViewModel.uiState.value.photos.any { it.id == 100L })
     }
 
+    @Test
+    fun `swipe during in-flight background reload does not resurrect the swiped card`() = runBlocking {
+        val photo1 = createTestPhoto(1L, "photo1.jpg")
+        val photo2 = createTestPhoto(2L, "photo2.jpg")
+        fakePhotoRepository.activePhotos = listOf(photo1, photo2)
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        fakePhotoRepository.reloadQueryGate = gate
+
+        viewModel.setScreenshotMode(false)
+
+        // 동기화 후 재로드 쿼리가 진행 중인 시점까지 대기
+        kotlinx.coroutines.withTimeout(2_000) {
+            while (fakePhotoRepository.trashQueryCount < 2) kotlinx.coroutines.delay(10)
+        }
+        // 쿼리 진행 중에 사용자가 스와이프
+        viewModel.onEvent(SwipeUiEvent.SwipeLeft(photo1))
+        // 쿼리 완료 → 재로드 결과 반영
+        gate.complete(Unit)
+        kotlinx.coroutines.delay(100)
+
+        assertEquals(listOf(photo2), viewModel.uiState.value.photos)
+        assertEquals(1, viewModel.uiState.value.trashedPhotos.size)
+    }
+
     private fun createTestPhoto(id: Long, name: String): Photo {
         val testUri = android.net.TestUri("content://media/external/images/media/$id")
 
@@ -198,7 +222,15 @@ class SwipeTrashReviewLogicTest {
         val deletedPhotoIds = mutableListOf<Long>()
         val restoredPhotoIds = mutableListOf<Long>()
 
-        override suspend fun getTrashPendingPhotos(): List<Photo> = trashPendingPhotos
+        var trashQueryCount = 0
+        var reloadQueryGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+        override suspend fun getTrashPendingPhotos(): List<Photo> {
+            trashQueryCount++
+            if (trashQueryCount >= 2) {
+                reloadQueryGate?.await()
+            }
+            return trashPendingPhotos
+        }
 
         override fun getPhotosPaging(bucketId: String?): Flow<PagingData<Photo>> = emptyFlow()
         override fun getScreenshots(): Flow<List<Photo>> = flowOf(emptyList())
@@ -213,7 +245,11 @@ class SwipeTrashReviewLogicTest {
         override fun getAllPhotos(): Flow<List<Photo>> = flowOf(activePhotos)
         override suspend fun getActivePhotosInDateRange(startEpochMs: Long, endEpochMs: Long): List<Photo> = emptyList()
         override fun getAllFolders(): Flow<List<Folder>> = flowOf(emptyList())
-        override suspend fun syncMediaStore(): AppResult<Int> = AppResult.Success(0)
+        var syncGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+        override suspend fun syncMediaStore(): AppResult<Int> {
+            syncGate?.await()
+            return AppResult.Success(0)
+        }
         override suspend fun updateFolderCategory(bucketId: String, tag: FolderCategoryTag?): AppResult<Unit> = AppResult.Success(Unit)
         override suspend fun setTrashPending(photoIds: List<Long>, isPending: Boolean): AppResult<Unit> = AppResult.Success(Unit)
 
@@ -235,6 +271,7 @@ class SwipeTrashReviewLogicTest {
         override suspend fun mergeFolderPhotos(sourceBucketId: String, targetBucketId: String): AppResult<Unit> = AppResult.Success(Unit)
         override suspend fun createFolder(name: String, tag: FolderCategoryTag?): AppResult<Folder> =
             AppResult.Success(Folder("test", name, "Pictures/$name", 0, 0L, null))
+        override suspend fun cleanupEmptyFolder(bucketId: String, folderName: String?): AppResult<Unit> = AppResult.Success(Unit)
     }
 
     private class FakeSettingsRepository : SettingsRepository {

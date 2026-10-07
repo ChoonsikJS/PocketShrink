@@ -81,10 +81,6 @@ class SwipeViewModel @Inject constructor(
         val excludedBuckets = settingsRepository.excludedBucketIds.value
         val allFolders = photoRepository.getAllFolders().firstOrNull() ?: emptyList()
         val persistedTrashed = runCatching { photoRepository.getTrashPendingPhotos() }.getOrDefault(emptyList())
-        val currentTrashed = uiState.value.trashedPhotos
-        val mergedTrashed = (currentTrashed + persistedTrashed).distinctBy { it.id }
-        val pendingTrashedIds = mergedTrashed.map { it.id }.toSet()
-        val pendingKeptIds = uiState.value.keptPhotos.map { it.id }.toSet()
 
         val (rawPhotos, sessionTitle) = when {
             currentBucketId != null -> {
@@ -127,22 +123,27 @@ class SwipeViewModel @Inject constructor(
             }
         }
 
-        val filteredPhotos = rawPhotos.filter {
-            it.bucketId !in excludedBuckets &&
-            it.id !in pendingTrashedIds &&
-            it.id !in pendingKeptIds &&
-            (!uiState.value.isScreenshotMode || !it.isKept)
-        }
-        val currentProcessed = uiState.value.processedCount.coerceAtLeast(mergedTrashed.size)
-        val computedTotal = (currentProcessed + filteredPhotos.size).coerceAtLeast(filteredPhotos.size)
-
+        // 백그라운드 재로드 도중 사용자가 스와이프한 결과를 덮어쓰지 않도록
+        // 병합/필터링은 반드시 최신 상태(this)를 기준으로 원자적 reducer 안에서 수행
         setState {
+            val mergedTrashed = (trashedPhotos + persistedTrashed).distinctBy { it.id }
+            val excludedIds = buildSet {
+                mergedTrashed.forEach { add(it.id) }
+                keptPhotos.forEach { add(it.id) }
+                activePhotoForFolder?.let { add(it.id) }
+            }
+            val filteredPhotos = rawPhotos.filter {
+                it.bucketId !in excludedBuckets &&
+                it.id !in excludedIds &&
+                (!isScreenshotMode || !it.isKept)
+            }
+            val currentProcessed = processedCount.coerceAtLeast(mergedTrashed.size)
             copy(
                 sessionTitle = sessionTitle,
                 photos = filteredPhotos,
                 trashedPhotos = mergedTrashed,
                 folders = allFolders,
-                totalCount = computedTotal,
+                totalCount = (currentProcessed + filteredPhotos.size).coerceAtLeast(filteredPhotos.size),
                 processedCount = currentProcessed,
                 isLoading = false
             )

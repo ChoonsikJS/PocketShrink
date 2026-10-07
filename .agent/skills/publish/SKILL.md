@@ -1,6 +1,9 @@
 ---
+name: publish
 description: Publish agy-superpowers to npm with version bump, git tag, and push
 ---
+
+# Publish agy-superpowers
 
 Publish `agy-superpowers` to npm.
 

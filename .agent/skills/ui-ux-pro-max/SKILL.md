@@ -1,6 +1,6 @@
 ---
-description: Plan and implement UI
-auto_execution_mode: 3
+name: ui-ux-pro-max
+description: Plan and implement UI using searchable design intelligence database
 ---
 
 # UI/UX Pro Max - Design Intelligence

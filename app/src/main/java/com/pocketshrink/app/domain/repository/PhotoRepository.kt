@@ -133,4 +133,9 @@ interface PhotoRepository {
      * 새 폴더 물리 디렉토리 생성 및 DB 등록
      */
     suspend fun createFolder(name: String, tag: FolderCategoryTag? = null): AppResult<Folder>
+
+    /**
+     * 빈 원본 폴더 디렉토리 및 Room DB 엔티티 정리(삭제)
+     */
+    suspend fun cleanupEmptyFolder(bucketId: String, folderName: String? = null): AppResult<Unit>
 }

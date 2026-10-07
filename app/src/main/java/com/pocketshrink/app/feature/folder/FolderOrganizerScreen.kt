@@ -89,6 +89,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,6 +98,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.pocketshrink.app.core.common.base.UiEvent
 import com.pocketshrink.app.core.common.base.UiSideEffect
 import com.pocketshrink.app.core.common.base.UiState
@@ -137,7 +140,10 @@ data class FolderOrganizerUiState(
     val draggedPhotosCount: Int = 0,
     val activeCompressPhotos: List<Photo>? = null,
     val activeCompressFolder: Folder? = null,
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    val isCleanupDialogOpen: Boolean = false,
+    val pendingCleanupArchiveId: String? = null,
+    val pendingCleanupFolder: Folder? = null
 ) : UiState
 
 sealed interface FolderOrganizerUiEvent : UiEvent {
@@ -162,6 +168,10 @@ sealed interface FolderOrganizerUiEvent : UiEvent {
     ) : FolderOrganizerUiEvent
     data class SwipeCleanupFolder(val folder: Folder) : FolderOrganizerUiEvent
     data object OpenArchiveList : FolderOrganizerUiEvent
+    data object MinimizeArchiveProgress : FolderOrganizerUiEvent
+    data object ExpandArchiveProgress : FolderOrganizerUiEvent
+    data class ConfirmFolderCleanup(val archiveId: String, val bucketId: String, val folderName: String) : FolderOrganizerUiEvent
+    data object DismissFolderCleanup : FolderOrganizerUiEvent
 }
 
 sealed interface FolderOrganizerUiSideEffect : UiSideEffect {
@@ -181,6 +191,7 @@ sealed interface FolderOrganizerUiSideEffect : UiSideEffect {
 @Composable
 fun FolderOrganizerScreen(
     uiState: FolderOrganizerUiState,
+    archiveProgressState: com.pocketshrink.app.core.archive.ArchiveProgressState = com.pocketshrink.app.core.archive.ArchiveProgressState(),
     onEvent: (FolderOrganizerUiEvent) -> Unit,
     onNavigateToSwipe: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -290,11 +301,14 @@ fun FolderOrganizerScreen(
         containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier
     ) { paddingValues ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
+            Column(
+                modifier = Modifier.fillMaxSize()
+            ) {
             // 폴더 및 ZIP 아카이브 그리드 (적응형 레이아웃: 폰 3열 ~ 태블릿/폴더블 확장)
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 105.dp),
@@ -356,6 +370,14 @@ fun FolderOrganizerScreen(
                 }
             }
         }
+
+        // 🌟 하단 미니 플로팅 캡슐 바 (백그라운드 압축 진행 상태)
+        com.pocketshrink.app.feature.archive.ArchiveFloatingMiniBar(
+            state = archiveProgressState,
+            onExpand = { onEvent(FolderOrganizerUiEvent.ExpandArchiveProgress) },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+    }
 
         // 🌟 폴더 길게 누름(Long-Press) 컨텍스트 메뉴 바텀시트 (5가지 옵션)
         if (contextMenuFolder != null) {
@@ -477,6 +499,32 @@ fun FolderOrganizerScreen(
                 onDismissRequest = { isKeptViewerOpen = false }
             )
         }
+
+        // 🌟 실시간 ZIP 압축 진행 다이얼로그 (백그라운드 전환 지원)
+        com.pocketshrink.app.feature.archive.ArchiveProgressDialog(
+            state = archiveProgressState,
+            onMinimize = { onEvent(FolderOrganizerUiEvent.MinimizeArchiveProgress) }
+        )
+
+        // 🌟 폴더 전수 압축 시 팟샤 보관함 이동 & 빈 폴더 삭제 확인 다이얼로그
+        if (uiState.isCleanupDialogOpen && uiState.pendingCleanupArchiveId != null && uiState.pendingCleanupFolder != null) {
+            val folder = uiState.pendingCleanupFolder
+            FolderCleanupConfirmDialog(
+                folderName = folder.bucketName,
+                onConfirmMoveAndCleanup = {
+                    onEvent(
+                        FolderOrganizerUiEvent.ConfirmFolderCleanup(
+                            archiveId = uiState.pendingCleanupArchiveId,
+                            bucketId = folder.bucketId,
+                            folderName = folder.bucketName
+                        )
+                    )
+                },
+                onDismiss = {
+                    onEvent(FolderOrganizerUiEvent.DismissFolderCleanup)
+                }
+            )
+        }
     }
 }
 
@@ -534,8 +582,18 @@ fun FolderCard(
                 contentAlignment = Alignment.Center
             ) {
                 if (!folder.coverPhotoUri.isNullOrBlank()) {
+                    val context = LocalContext.current
+                    val coverRequest = remember(folder.coverPhotoUri) {
+                        ImageRequest.Builder(context)
+                            .data(folder.coverPhotoUri)
+                            .size(260, 260)
+                            .precision(Precision.INEXACT)
+                            .allowHardware(true)
+                            .crossfade(100)
+                            .build()
+                    }
                     AsyncImage(
-                        model = folder.coverPhotoUri,
+                        model = coverRequest,
                         contentDescription = folder.bucketName,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()

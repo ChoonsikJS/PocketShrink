@@ -145,6 +145,10 @@ fun SwipeCardDeck(
             // 임계치 도달 여부 햅틱 트리거 상태 기억
             var hasPassedThreshold by remember(topPhoto.id) { mutableStateOf(false) }
 
+            // 카드 실제 픽셀 크기 (원본 12MP 풀해상도 디코딩 방지 → 디코딩 시간/GC 급감, 0px 방어)
+            val cardWidthPx = with(density) { cardWidth.roundToPx() }.coerceAtLeast(1)
+            val cardHeightPx = with(density) { cardHeight.roundToPx() }.coerceAtLeast(1)
+
             // 다음 사진 백그라운드 사전 로드 (4번째 카드 사전 디코딩으로 스와이프 지연 0초 달성)
             val nextUpcomingPhoto = photos.getOrNull(3)
             val currentContext = androidx.compose.ui.platform.LocalContext.current
@@ -152,6 +156,7 @@ fun SwipeCardDeck(
                 if (nextUpcomingPhoto != null) {
                     val preloadRequest = coil.request.ImageRequest.Builder(currentContext)
                         .data(nextUpcomingPhoto.uri)
+                        .size(cardWidthPx, cardHeightPx)
                         .memoryCacheKey("photo_${nextUpcomingPhoto.id}")
                         .diskCacheKey("photo_${nextUpcomingPhoto.id}")
                         .allowHardware(true)
@@ -341,6 +346,8 @@ fun SwipeCardDeck(
                     ) {
                         PhotoCardContent(
                             photo = photo,
+                            decodeWidthPx = cardWidthPx,
+                            decodeHeightPx = cardHeightPx,
                             offsetXProvider = if (isTopCard) { { offsetX.value + dragDeltaX } } else { { 0f } },
                             offsetYProvider = if (isTopCard) { { offsetY.value + dragDeltaY } } else { { 0f } },
                             horizontalThreshold = horizontalThresholdPx,
@@ -360,6 +367,8 @@ fun SwipeCardDeck(
 @Composable
 private fun PhotoCardContent(
     photo: Photo,
+    decodeWidthPx: Int,
+    decodeHeightPx: Int,
     offsetXProvider: () -> Float,
     offsetYProvider: () -> Float,
     horizontalThreshold: Float,
@@ -368,9 +377,10 @@ private fun PhotoCardContent(
     modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val imageRequest = remember(photo.id, photo.uri) {
+    val imageRequest = remember(photo.id, photo.uri, decodeWidthPx, decodeHeightPx) {
         coil.request.ImageRequest.Builder(context)
             .data(photo.uri)
+            .size(decodeWidthPx, decodeHeightPx)
             .crossfade(false)
             .memoryCacheKey("photo_${photo.id}")
             .diskCacheKey("photo_${photo.id}")

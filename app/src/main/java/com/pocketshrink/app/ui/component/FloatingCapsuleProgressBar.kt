@@ -12,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -44,7 +48,7 @@ fun FloatingCapsuleProgressBar(
     horizontalPadding: Dp = 16.dp,
     isIndeterminate: Boolean = false
 ) {
-    val animatedProgress by animateFloatAsState(
+    val animatedProgressState = animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
@@ -54,6 +58,7 @@ fun FloatingCapsuleProgressBar(
     )
 
     val shape = RoundedCornerShape(height / 2)
+    val gradientColors = androidx.compose.runtime.remember(startColor, endColor) { listOf(startColor, endColor) }
 
     Box(
         modifier = modifier
@@ -88,17 +93,26 @@ fun FloatingCapsuleProgressBar(
                         )
                     )
             )
-        } else if (animatedProgress > 0f) {
+        } else {
+            // draw 단계에서만 진행값을 읽어 스프링 애니메이션 중 리컴포지션/레이아웃 방지 (객체 할당 0회)
             Box(
                 modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(animatedProgress)
-                    .clip(shape)
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(startColor, endColor)
-                        )
-                    )
+                    .fillMaxSize()
+                    .drawBehind {
+                        val p = animatedProgressState.value
+                        if (p > 0f) {
+                            val w = size.width * p
+                            drawRoundRect(
+                                brush = Brush.horizontalGradient(
+                                    colors = gradientColors,
+                                    startX = 0f,
+                                    endX = size.width
+                                ),
+                                size = Size(w, size.height),
+                                cornerRadius = CornerRadius(size.height / 2f)
+                            )
+                        }
+                    }
             )
         }
     }

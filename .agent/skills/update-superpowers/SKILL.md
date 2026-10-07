@@ -1,6 +1,9 @@
 ---
+name: update-superpowers
 description: Update superpowers to the latest GitHub release and sync .agent/ files
 ---
+
+# Update Superpowers
 
 This workflow has two phases:
 - **Phase 1 (script):** version check, clone, rebuild symlinks, sync agents + commands→workflows with path fixes, save state

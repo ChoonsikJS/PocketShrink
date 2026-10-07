@@ -17,6 +17,7 @@ model: pro
 - **`mobile-developer`**: 모던 안드로이드 모범 사례 (Modern Android Architecture, Kotlin Coroutines, StateFlow, Hilt, Room, Retrofit/Ktor) 적용
 - **`test-driven-development` (TDD)**: 실패하는 단위 테스트(Unit Test)를 먼저 작성하고(RED), 통과시키며(GREEN), 클린 코드로 리팩터링(REFACTOR)
 - **`systematic-debugging`**: 크래시, ANR, 메모리 누수, 데이터 불일치 등 복잡한 이슈 발생 시 4단계 가설 검증 프로세스로 원인 규명
+- **`jev-crash-triage` (자율 실행 ⚡)**: 크래시/오류 로그 인입 시 따로 요청하지 않아도 `node .agent/tools/jev-backlog-triage.mjs crash "<로그>"`를 선제 실행하여 결함 영역(ROOM_DB, SCOPED_STORAGE 등) 및 심각도를 70ms 내에 1차 진단
 - **`verification-before-completion`**: 구현 완료 선언 전 `./gradlew test` 검증, 엣지 케이스 및 오류 처리 완결성 확인
 - **`using-git-worktrees`**: 안전한 작업 분리를 위한 브랜치 및 워크트리 활용
 

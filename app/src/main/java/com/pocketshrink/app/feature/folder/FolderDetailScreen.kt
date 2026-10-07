@@ -27,8 +27,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,11 +65,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.pocketshrink.app.domain.model.Photo
 import com.pocketshrink.app.feature.archive.ZipArchiveBar
 import com.pocketshrink.app.feature.archive.ZipArchiveBottomSheet
@@ -85,12 +90,11 @@ import com.pocketshrink.app.ui.theme.VividCoral
 @Composable
 fun FolderDetailScreen(
     uiState: FolderDetailUiState,
+    archiveProgressState: com.pocketshrink.app.core.archive.ArchiveProgressState = com.pocketshrink.app.core.archive.ArchiveProgressState(),
     onEvent: (FolderDetailUiEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val columnCount = (screenWidthDp / 105).coerceIn(3, 8)
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var viewingPhotoIndex by remember { mutableStateOf<Int?>(null) }
 
@@ -155,7 +159,7 @@ fun FolderDetailScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            if (uiState.isLoading) {
+            if (uiState.isLoading && uiState.photos.isEmpty() && uiState.archives.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
@@ -163,18 +167,22 @@ fun FolderDetailScreen(
                     CircularProgressIndicator(color = OceanBlue)
                 }
             } else {
-                LazyColumn(
+                val context = LocalContext.current
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 105.dp),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
                         top = 12.dp,
                         bottom = if (uiState.selectedPhotoIds.isNotEmpty()) 88.dp else 16.dp
-                    )
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     // 1. 해당 폴더 내 ZIP 아카이브 바 목록 (존재할 경우)
                     if (uiState.archives.isNotEmpty()) {
-                        item {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
                                 text = "보관된 압축 아카이브 (${uiState.archives.size})",
                                 style = MaterialTheme.typography.titleSmall,
@@ -184,25 +192,29 @@ fun FolderDetailScreen(
                             )
                         }
 
-                        items(uiState.archives, key = { it.archiveId }) { archive ->
+                        items(
+                            uiState.archives,
+                            key = { "archive_${it.archiveId}" },
+                            span = { GridItemSpan(maxLineSpan) }
+                        ) { archive ->
                             ZipArchiveBar(
                                 archive = archive,
                                 onClick = { onEvent(FolderDetailUiEvent.ClickArchive(archive.archiveId)) },
-                                modifier = Modifier.padding(bottom = 10.dp)
+                                modifier = Modifier.padding(bottom = 4.dp)
                             )
                         }
 
-                        item {
-                            Spacer(modifier = Modifier.height(16.dp))
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Spacer(modifier = Modifier.height(10.dp))
                         }
                     }
 
                     // 2. 사진 목록 헤더
-                    item {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = 8.dp),
+                                .padding(bottom = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -224,7 +236,7 @@ fun FolderDetailScreen(
 
                     // 3. 사진 그리드 렌더링
                     if (uiState.photos.isEmpty()) {
-                        item {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -239,72 +251,69 @@ fun FolderDetailScreen(
                             }
                         }
                     } else {
-                        val rows = uiState.photos.chunked(columnCount)
-                        items(rows) { rowPhotos ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                rowPhotos.forEach { photo ->
-                                    val isSelected = photo.id in uiState.selectedPhotoIds
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .aspectRatio(1f)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .combinedClickable(
-                                                onClick = {
-                                                    if (uiState.isSelectionMode) {
-                                                        onEvent(FolderDetailUiEvent.TogglePhotoSelection(photo.id))
-                                                    } else {
-                                                        val idx = uiState.photos.indexOf(photo).coerceAtLeast(0)
-                                                        viewingPhotoIndex = idx
-                                                    }
-                                                },
-                                                onLongClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    if (!uiState.isSelectionMode) {
-                                                        onEvent(FolderDetailUiEvent.TogglePhotoSelection(photo.id))
-                                                    }
-                                                }
-                                            )
-                                    ) {
-                                        AsyncImage(
-                                            model = photo.uri,
-                                            contentDescription = photo.fileName,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
+                        itemsIndexed(
+                            items = uiState.photos,
+                            key = { _, photo -> photo.id }
+                        ) { index, photo ->
+                            val isSelected = photo.id in uiState.selectedPhotoIds
+                            val thumbnailRequest = remember(photo.uri) {
+                                ImageRequest.Builder(context)
+                                    .data(photo.uri)
+                                    .size(280, 280) // 썸네일 디코딩 크기 제약으로 OOM 및 GC 정체 해소
+                                    .precision(Precision.INEXACT)
+                                    .allowHardware(true)
+                                    .crossfade(100)
+                                    .build()
+                            }
 
-                                        // 다중 선택 체크 인디케이터
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(6.dp)
-                                         ) {
-                                            if (isSelected) {
-                                                Icon(
-                                                    imageVector = Icons.Default.CheckCircle,
-                                                    contentDescription = "선택됨",
-                                                    tint = CleanMint,
-                                                    modifier = Modifier.size(22.dp)
-                                                )
-                                            } else if (uiState.isSelectionMode) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Circle,
-                                                    contentDescription = "선택 안 됨",
-                                                    tint = Color.White.copy(alpha = 0.7f),
-                                                    modifier = Modifier.size(22.dp)
-                                                )
+                            Box(
+                                modifier = Modifier
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (uiState.isSelectionMode) {
+                                                onEvent(FolderDetailUiEvent.TogglePhotoSelection(photo.id))
+                                            } else {
+                                                viewingPhotoIndex = index
+                                            }
+                                        },
+                                        onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            if (!uiState.isSelectionMode) {
+                                                onEvent(FolderDetailUiEvent.TogglePhotoSelection(photo.id))
                                             }
                                         }
+                                    )
+                            ) {
+                                AsyncImage(
+                                    model = thumbnailRequest,
+                                    contentDescription = photo.fileName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                // 다중 선택 체크 인디케이터
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(6.dp)
+                                ) {
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = "선택됨",
+                                            tint = CleanMint,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    } else if (uiState.isSelectionMode) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Circle,
+                                            contentDescription = "선택 안 됨",
+                                            tint = Color.White.copy(alpha = 0.7f),
+                                            modifier = Modifier.size(22.dp)
+                                        )
                                     }
-                                }
-                                // 남은 칸 빈 박스로 채우기
-                                repeat(columnCount - rowPhotos.size) {
-                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
                         }
@@ -380,6 +389,13 @@ fun FolderDetailScreen(
                     }
                 }
             }
+
+            // 🌟 하단 미니 플로팅 캡슐 바 (백그라운드 압축 진행 상태)
+            com.pocketshrink.app.feature.archive.ArchiveFloatingMiniBar(
+                state = archiveProgressState,
+                onExpand = { onEvent(FolderDetailUiEvent.ExpandArchiveProgress) },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
 
         // 5. 사진 삭제 확인 다이얼로그
@@ -454,6 +470,25 @@ fun FolderDetailScreen(
                     onEvent(FolderDetailUiEvent.CopyPhoto(photo))
                 },
                 onDismissRequest = { viewingPhotoIndex = null }
+            )
+        }
+
+        // 🌟 실시간 ZIP 압축 진행 다이얼로그 (백그라운드 전환 지원)
+        com.pocketshrink.app.feature.archive.ArchiveProgressDialog(
+            state = archiveProgressState,
+            onMinimize = { onEvent(FolderDetailUiEvent.MinimizeArchiveProgress) }
+        )
+
+        // 🌟 폴더 전수 압축 시 팟샤 보관함 이동 & 빈 폴더 삭제 확인 다이얼로그
+        if (uiState.isCleanupDialogOpen && uiState.pendingCleanupArchiveId != null) {
+            FolderCleanupConfirmDialog(
+                folderName = uiState.folderName,
+                onConfirmMoveAndCleanup = {
+                    onEvent(FolderDetailUiEvent.ConfirmFolderCleanup(uiState.pendingCleanupArchiveId))
+                },
+                onDismiss = {
+                    onEvent(FolderDetailUiEvent.DismissFolderCleanup)
+                }
             )
         }
     }

@@ -322,8 +322,15 @@ class PhotoRepositoryImpl @Inject constructor(
     }
 
     override fun getAllFolders(): Flow<List<Folder>> {
-        return database.folderDao().getAllFoldersFlow().map { list ->
-            list.map { it.toDomain() }
+        return database.folderDao().getAllFoldersWithRealtimeCountFlow().map { list ->
+            list.map { item ->
+                val base = item.folder.toDomain()
+                base.copy(
+                    photoCount = item.realtimePhotoCount,
+                    totalSizeBytes = if (item.realtimePhotoCount > 0) item.realtimeTotalSize else 0L,
+                    coverPhotoUri = item.latestPhotoUri ?: base.coverPhotoUri
+                )
+            }
         }
     }
 
@@ -400,41 +407,54 @@ class PhotoRepositoryImpl @Inject constructor(
 
     override suspend fun confirmDeletion(photoIds: List<Long>): AppResult<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val entities = database.photoDao().getPhotosByIds(photoIds)
             val contentResolver = context.contentResolver
 
-            entities.forEach { entity ->
-                // 1. 디스크 상의 물리 파일 직접 삭제
-                if (entity.filePath.isNotBlank()) {
-                    val file = File(entity.filePath)
-                    if (file.exists()) {
-                        file.delete()
+            // 400개 단위 청킹으로 SQLite 및 Binder 트랜잭션 버퍼 초과(TransactionTooLarge) 방지
+            photoIds.chunked(400).forEach { chunkIds ->
+                val entities = database.photoDao().getPhotosByIds(chunkIds)
+                val filesToScan = mutableListOf<String>()
+
+                entities.forEach { entity ->
+                    var deletedPhysically = false
+                    // 1. 디스크 상의 물리 파일 직접 삭제 (MANAGE_EXTERNAL_STORAGE 권한 하에서 동작)
+                    if (entity.filePath.isNotBlank()) {
+                        val file = File(entity.filePath)
+                        if (file.exists()) {
+                            deletedPhysically = runCatching { file.delete() }.getOrDefault(false)
+                        } else {
+                            deletedPhysically = true
+                        }
+                    }
+
+                    // 2. MediaStore ContentResolver 레코드 삭제
+                    val uri = runCatching { Uri.parse(entity.uriString) }.getOrNull()
+                    if (uri != null) {
+                        runCatching {
+                            contentResolver.delete(uri, null, null)
+                        }
+                    }
+
+                    // 3. MediaScanner 동기화 대상 수집
+                    if (entity.filePath.isNotBlank()) {
+                        filesToScan.add(entity.filePath)
                     }
                 }
 
-                // 2. MediaStore ContentResolver 레코드 삭제
-                val uri = runCatching { Uri.parse(entity.uriString) }.getOrNull()
-                if (uri != null) {
-                    runCatching {
-                        contentResolver.delete(uri, null, null)
-                    }
-                }
-
-                // 3. MediaScanner 동기화
-                if (entity.filePath.isNotBlank()) {
+                // MediaScanner 배치 동기화
+                if (filesToScan.isNotEmpty()) {
                     runCatching {
                         MediaScannerConnection.scanFile(
                             context,
-                            arrayOf(entity.filePath),
+                            filesToScan.toTypedArray(),
                             null,
                             null
                         )
                     }
                 }
-            }
 
-            // 4. Room DB 레코드 최종 삭제
-            database.photoDao().deletePhotosByIds(photoIds)
+                // 4. Room DB 레코드 안전 삭제
+                database.photoDao().deletePhotosByIds(chunkIds)
+            }
             Unit
         }.fold(
             onSuccess = { AppResult.Success(Unit) },
@@ -734,5 +754,26 @@ class PhotoRepositoryImpl @Inject constructor(
             if (found != null) return found
         }
         return null
+    }
+
+    override suspend fun cleanupEmptyFolder(bucketId: String, folderName: String?): AppResult<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val folder = database.folderDao().getFolderById(bucketId)
+            val effectiveName = folderName ?: folder?.bucketName ?: ""
+            val effectiveRel = folder?.relativePath ?: ""
+            val dir = findPhysicalFolder(effectiveName, effectiveRel)
+            if (dir != null && dir.exists() && dir.isDirectory) {
+                val remainingFiles = dir.listFiles()?.filter { !it.name.startsWith(".") } ?: emptyList()
+                if (remainingFiles.isEmpty()) {
+                    dir.listFiles()?.forEach { it.delete() }
+                    dir.delete()
+                }
+            }
+            database.folderDao().deleteFolderById(bucketId)
+            Unit
+        }.fold(
+            onSuccess = { AppResult.Success(Unit) },
+            onFailure = { AppResult.Error(com.pocketshrink.app.core.common.result.AppException.GeneralException(it)) }
+        )
     }
 }

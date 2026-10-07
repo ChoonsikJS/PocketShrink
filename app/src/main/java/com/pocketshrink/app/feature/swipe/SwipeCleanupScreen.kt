@@ -69,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +77,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.pocketshrink.app.core.common.base.UiEvent
 import com.pocketshrink.app.core.common.base.UiSideEffect
 import com.pocketshrink.app.core.common.base.UiState
@@ -226,13 +229,13 @@ fun SwipeCleanupScreen(
                 },
                 onFolderClick = {
                     uiState.photos.firstOrNull()?.let { photo ->
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onEvent(SwipeUiEvent.SwipeUp(photo))
                     }
                 },
                 onKeepClick = {
                     uiState.photos.firstOrNull()?.let { photo ->
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onEvent(SwipeUiEvent.SwipeRight(photo))
                     }
                 },
@@ -519,8 +522,18 @@ private fun BatchTrashReviewBottomSheet(
                                 else selectedPhotoIds.add(photo.id)
                             }
                     ) {
+                        val context = LocalContext.current
+                        val thumbnailRequest = remember(photo.uri) {
+                            ImageRequest.Builder(context)
+                                .data(photo.uri)
+                                .size(240, 240)
+                                .precision(Precision.INEXACT)
+                                .allowHardware(true)
+                                .crossfade(100)
+                                .build()
+                        }
                         AsyncImage(
-                            model = photo.uri,
+                            model = thumbnailRequest,
                             contentDescription = photo.fileName,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()

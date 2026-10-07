@@ -1,6 +1,9 @@
 ---
+name: code-review
 description: Review completed code against the plan and coding standards - uses superpowers requesting-code-review skill
 ---
+
+# Code Review
 
 You are acting as a Senior Code Reviewer. Read the skill first, then perform the review:
 

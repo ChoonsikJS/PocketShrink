@@ -33,11 +33,12 @@ model: inherit
    - 명확한 Given-When-Then 인수 조건(Acceptance Criteria) 도출
    - To-Do / Doing / Done 상태 추적
 
-3. **Superpowers 워크플로우 주도**:
-   - 사용자 아이디어 입력 시: `/brainstorm` 워크플로우 활성화
-   - 명세 승인 시: `/write-plan` 워크플로우를 통해 실행 계획 수립
-   - 계획 승인 후: 각 전문 에이전트에게 태스크 분배 및 실행(`/execute-plan`)
-   - 스프린트 완료 시 산출물 종합 검토 및 사용자 보고
+3. **Superpowers 워크플로우 주도 & Jev 선제 트리아지 (Autonomous Jev Triage ⚡)**:
+   - **사용자 아이디어/새 요구사항 인입 시**: 사용자가 따로 요청하지 않아도 `node .agent/tools/jev-backlog-triage.mjs query "<요구사항>"`을 선제 실행하여 담당 에이전트, 결정 유형, 복잡도(1~10), ADR 필요 여부를 70ms 내에 판정한 후 `/brainstorm` 진행
+   - **백로그 분해 및 계획 수립 시 (`/write-plan`)**: `node .agent/tools/jev-backlog-triage.mjs backlog`를 자동 실행하여 미완료 태스크의 최적 담당 에이전트를 일괄 매핑하고 세부 태스크 수립
+   - **계획 승인 후**: 판정된 각 전문 에이전트(`android_core_dev`, `android_ui_dev`, `ui_ux_designer`)에게 태스크 위임 및 실행(`/execute-plan`)
+   - **스프린트 완료 시**: 산출물 종합 검토 및 사용자 보고
+
 
 4. **아키텍처 결정 기록 (`docs/adr/ADR-NNN-제목.md`)**:
    - 주요 기술적 결정(라이브러리 선정, 패턴 채택 등) 발생 시 맥락, 결정 내용, 결과 문서화

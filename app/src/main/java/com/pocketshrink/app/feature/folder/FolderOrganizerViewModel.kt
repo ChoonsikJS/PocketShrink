@@ -12,6 +12,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import com.pocketshrink.app.core.common.result.AppResult
 import com.pocketshrink.app.domain.repository.SettingsRepository
 import javax.inject.Inject
 
@@ -19,7 +20,8 @@ import javax.inject.Inject
 class FolderOrganizerViewModel @Inject constructor(
     private val photoRepository: PhotoRepository,
     private val archiveRepository: ArchiveRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    val archiveProgressManager: com.pocketshrink.app.core.archive.ArchiveProgressManager
 ) : BaseViewModel<FolderOrganizerUiState, FolderOrganizerUiEvent, FolderOrganizerUiSideEffect>(
     initialState = FolderOrganizerUiState(isLoading = true)
 ) {
@@ -173,7 +175,8 @@ class FolderOrganizerViewModel @Inject constructor(
             is FolderOrganizerUiEvent.ConfirmArchiveFolder -> {
                 val folder = uiState.value.activeCompressFolder ?: return
                 val photos = uiState.value.activeCompressPhotos ?: return
-                setState { copy(activeCompressPhotos = null, activeCompressFolder = null, isLoading = true) }
+                val isAllPhotosInFolder = photos.size >= folder.photoCount
+                setState { copy(activeCompressPhotos = null, activeCompressFolder = null) }
                 viewModelScope.launch {
                     val isSmart = event.preset == com.pocketshrink.app.feature.archive.CompressionPreset.SMART_LIGHTWEIGHT
                     val level = if (isSmart) 9 else 5
@@ -200,15 +203,50 @@ class FolderOrganizerViewModel @Inject constructor(
                             }
                             val msg = if (event.mergeArchiveId != null) "기존 ZIP에 병합 완료" else "ZIP 아카이브 생성 완료"
                             emitSideEffect(FolderOrganizerUiSideEffect.ShowToast(msg))
-                            setState { copy(isLoading = false) }
+                            if (event.deleteOriginal && isAllPhotosInFolder && event.mergeArchiveId == null) {
+                                setState {
+                                    copy(
+                                        isCleanupDialogOpen = true,
+                                        pendingCleanupArchiveId = result.data.archiveId,
+                                        pendingCleanupFolder = folder
+                                    )
+                                }
+                            }
                         }
                         is com.pocketshrink.app.core.common.result.AppResult.Error -> {
                             emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("압축 실패: ${result.exception.message}"))
-                            setState { copy(isLoading = false) }
                         }
                         else -> {}
                     }
                 }
+            }
+
+            is FolderOrganizerUiEvent.MinimizeArchiveProgress -> {
+                archiveProgressManager.setMinimized(true)
+            }
+
+            is FolderOrganizerUiEvent.ExpandArchiveProgress -> {
+                archiveProgressManager.setMinimized(false)
+            }
+
+            is FolderOrganizerUiEvent.ConfirmFolderCleanup -> {
+                setState { copy(isCleanupDialogOpen = false, pendingCleanupArchiveId = null, pendingCleanupFolder = null) }
+                viewModelScope.launch {
+                    when (val moveResult = archiveRepository.moveArchiveToDedicatedFolder(event.archiveId)) {
+                        is AppResult.Success -> {
+                            photoRepository.cleanupEmptyFolder(event.bucketId, event.folderName)
+                            emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("'${event.folderName}' 폴더를 정리하고 ZIP을 팟샤 보관함으로 이동했습니다."))
+                        }
+                        is AppResult.Error -> {
+                            emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("ZIP 이동 실패: ${moveResult.exception.message}"))
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+
+            is FolderOrganizerUiEvent.DismissFolderCleanup -> {
+                setState { copy(isCleanupDialogOpen = false, pendingCleanupArchiveId = null, pendingCleanupFolder = null) }
             }
         }
     }
