@@ -30,6 +30,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -43,6 +44,7 @@ class PhotoRepositoryImpl @Inject constructor(
 
     private val repositoryScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var syncJob: Job? = null
+    private val syncMutex = Mutex()
 
     init {
         registerMediaStoreObserver()
@@ -335,52 +337,66 @@ class PhotoRepositoryImpl @Inject constructor(
     }
 
     override suspend fun syncMediaStore(): AppResult<Int> = withContext(Dispatchers.IO) {
-        val scanResult = mediaStoreScanner.scanAllPhotos()
-        if (scanResult is AppResult.Error) return@withContext scanResult
+        // 동시 다발적 sync 호출 방어: 이미 다른 스레드/화면에서 sync 중이면 중복 실행 방지
+        if (!syncMutex.tryLock()) {
+            return@withContext AppResult.Success(0)
+        }
+        try {
+            val scanResult = mediaStoreScanner.scanAllPhotos()
+            if (scanResult is AppResult.Error) return@withContext scanResult
 
-        val photos = (scanResult as AppResult.Success).data
-        val currentSessionId = System.currentTimeMillis()
-        val keptIds = database.photoDao().getKeptPhotoIds().toSet()
-        val trashIds = database.photoDao().getTrashPendingPhotoIds().toSet()
-        val archivedEntities = database.photoDao().getArchivedPhotos().associateBy { it.mediaStoreId }
+            val photos = (scanResult as AppResult.Success).data
+            val currentSessionId = System.currentTimeMillis()
+            val keptIds = database.photoDao().getKeptPhotoIds().toSet()
+            val trashIds = database.photoDao().getTrashPendingPhotoIds().toSet()
+            val archivedEntities = database.photoDao().getArchivedPhotos().associateBy { it.mediaStoreId }
 
-        val entities = photos.map { photo ->
-            val existingArchived = archivedEntities[photo.id]
-            photo.toEntity(sessionId = currentSessionId).copy(
-                isKept = photo.id in keptIds,
-                isTrashPending = photo.id in trashIds,
-                isArchived = existingArchived?.isArchived ?: false,
-                archiveId = existingArchived?.archiveId
+            val entities = photos.map { photo ->
+                val existingArchived = archivedEntities[photo.id]
+                photo.toEntity(sessionId = currentSessionId).copy(
+                    isKept = photo.id in keptIds,
+                    isTrashPending = photo.id in trashIds,
+                    isArchived = existingArchived?.isArchived ?: false,
+                    archiveId = existingArchived?.archiveId
+                )
+            }
+            
+            // 300개 단위 청킹 삽입으로 SQLite Write Lock 독점 방지 (UI 쿼리 기아 해소)
+            entities.chunked(300).forEach { chunk ->
+                database.photoDao().insertPhotos(chunk)
+            }
+
+            // O(1) 원자적 세션 정리 (최근 60초 이내 폴더 스캔 사진 보호 그레이스 피리어드 적용으로 레이스 방지)
+            database.photoDao().deletePhotosNotScannedInSession(
+                currentSessionId = currentSessionId,
+                graceThreshold = currentSessionId - 60_000L
             )
-        }
-        database.photoDao().insertPhotos(entities)
 
-        // O(1) 원자적 세션 정리 (최근 60초 이내 폴더 스캔 사진 보호 그레이스 피리어드 적용으로 레이스 방지)
-        database.photoDao().deletePhotosNotScannedInSession(
-            currentSessionId = currentSessionId,
-            graceThreshold = currentSessionId - 60_000L
-        )
+            // 이미 스캔된 photos를 전달하여 MediaStore 이중 쿼리 병목(PERF-03) 원천 제거
+            val foldersResult = mediaStoreScanner.scanFolders(photos)
+            if (foldersResult is AppResult.Success) {
+                val scannedFolders = foldersResult.data.toMutableList()
+                // 보조 스캔: 실제 물리 디렉토리가 존재하는 서브폴더 보존 및 실측값 보정
+                runCatching { scanPhysicalFolders(scannedFolders) }
 
-        // 이미 스캔된 photos를 전달하여 MediaStore 이중 쿼리 병목(PERF-03) 원천 제거
-        val foldersResult = mediaStoreScanner.scanFolders(photos)
-        if (foldersResult is AppResult.Success) {
-            val scannedFolders = foldersResult.data.toMutableList()
-            // 보조 스캔: 실제 물리 디렉토리가 존재하는 서브폴더 보존 및 실측값 보정
-            runCatching { scanPhysicalFolders(scannedFolders) }
+                // 중복 방어: 혹시라도 scanPhysicalFolders 이후 이름/상대경로 중복이 있다면 1개로 distinctBy
+                val distinctFolders = scannedFolders.distinctBy {
+                    "${it.name.lowercase().trim()}_${it.relativePath.lowercase().trim('/')}"
+                }
 
-            // 중복 방어: 혹시라도 scanPhysicalFolders 이후 이름/상대경로 중복이 있다면 1개로 distinctBy
-            val distinctFolders = scannedFolders.distinctBy {
-                "${it.name.lowercase().trim()}_${it.relativePath.lowercase().trim('/')}"
+                distinctFolders.chunked(100).forEach { chunk ->
+                    database.folderDao().upsertFolders(chunk.map { it.toEntity() })
+                }
+                val activeBucketIds = distinctFolders.map { it.bucketId }
+                if (activeBucketIds.isNotEmpty()) {
+                    database.folderDao().deleteFoldersNotIn(activeBucketIds)
+                }
             }
 
-            database.folderDao().upsertFolders(distinctFolders.map { it.toEntity() })
-            val activeBucketIds = distinctFolders.map { it.bucketId }
-            if (activeBucketIds.isNotEmpty()) {
-                database.folderDao().deleteFoldersNotIn(activeBucketIds)
-            }
+            AppResult.Success(photos.size)
+        } finally {
+            syncMutex.unlock()
         }
-
-        AppResult.Success(photos.size)
     }
 
     override suspend fun updateFolderCategory(

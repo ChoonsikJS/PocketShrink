@@ -152,11 +152,12 @@ fun FullScreenPhotoViewerDialog(
             )
 
             val currentPhoto = currentPhotos.getOrNull(pagerState.currentPage)
-            var currentZoomScale by remember { mutableFloatStateOf(1f) }
+            var isCurrentPageZoomed by remember { mutableStateOf(false) }
             val dismissOffsetY = remember { Animatable(0f) }
-            val bgAlpha = remember {
+            var dragDismissDeltaY by remember { mutableFloatStateOf(0f) }
+            val bgAlpha by remember {
                 derivedStateOf {
-                    (1f - (dismissOffsetY.value / 800f)).coerceIn(0.2f, 1f)
+                    (1f - ((dismissOffsetY.value + dragDismissDeltaY) / 800f)).coerceIn(0.2f, 1f)
                 }
             }
 
@@ -169,22 +170,18 @@ fun FullScreenPhotoViewerDialog(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = bgAlpha.value))
+                    .background(Color.Black.copy(alpha = bgAlpha))
             ) {
                 // 1. 좌우 스와이프 페이저
                 HorizontalPager(
                     state = pagerState,
-                    userScrollEnabled = currentZoomScale <= 1.05f && dismissOffsetY.value == 0f,
+                    userScrollEnabled = !isCurrentPageZoomed && dismissOffsetY.value == 0f && dragDismissDeltaY == 0f,
                     modifier = Modifier.fillMaxSize()
                 ) { page ->
                     val photo = currentPhotos.getOrNull(page)
                     var scale by remember(page) { mutableFloatStateOf(1f) }
                     var offsetX by remember(page) { mutableFloatStateOf(0f) }
                     var offsetY by remember(page) { mutableFloatStateOf(0f) }
-
-                    if (page == pagerState.currentPage) {
-                        currentZoomScale = scale
-                    }
 
                     Box(
                         modifier = Modifier
@@ -197,12 +194,13 @@ fun FullScreenPhotoViewerDialog(
                                             scale = 1f
                                             offsetX = 0f
                                             offsetY = 0f
+                                            if (page == pagerState.currentPage) isCurrentPageZoomed = false
                                         } else {
                                             scale = 2.5f
                                             offsetX = 0f
                                             offsetY = 0f
+                                            if (page == pagerState.currentPage) isCurrentPageZoomed = true
                                         }
-                                        currentZoomScale = scale
                                     },
                                     onTap = {
                                         showControls = !showControls
@@ -215,7 +213,10 @@ fun FullScreenPhotoViewerDialog(
                                         detectTransformGestures { _, pan, zoom, _ ->
                                             val newScale = (scale * zoom).coerceIn(1f, 4f)
                                             scale = newScale
-                                            currentZoomScale = newScale
+                                            val zoomed = newScale > 1.05f
+                                            if (page == pagerState.currentPage && isCurrentPageZoomed != zoomed) {
+                                                isCurrentPageZoomed = zoomed
+                                            }
                                             if (newScale > 1f) {
                                                 val maxOffsetX = (size.width * (newScale - 1f)) / 2f
                                                 val maxOffsetY = (size.height * (newScale - 1f)) / 2f
@@ -231,26 +232,29 @@ fun FullScreenPhotoViewerDialog(
                                     Modifier.pointerInput(page) {
                                         detectDragGestures(
                                             onDrag = { change, dragAmount ->
-                                                if (scale <= 1.05f && (dragAmount.y > 0 || dismissOffsetY.value > 0)) {
+                                                if (scale <= 1.05f && (dragAmount.y > 0 || (dismissOffsetY.value + dragDismissDeltaY) > 0)) {
                                                     change.consume()
-                                                    coroutineScope.launch {
-                                                        val nextY = (dismissOffsetY.value + dragAmount.y).coerceAtLeast(0f)
-                                                        dismissOffsetY.snapTo(nextY)
-                                                    }
+                                                    dragDismissDeltaY = (dragDismissDeltaY + dragAmount.y).coerceAtLeast(-dismissOffsetY.value)
                                                 }
                                             },
                                             onDragEnd = {
-                                                if (dismissOffsetY.value > 250f) {
+                                                val totalY = dismissOffsetY.value + dragDismissDeltaY
+                                                dragDismissDeltaY = 0f
+                                                if (totalY > 250f) {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                     onDismissRequest()
                                                 } else {
                                                     coroutineScope.launch {
+                                                        dismissOffsetY.snapTo(totalY)
                                                         dismissOffsetY.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
                                                     }
                                                 }
                                             },
                                             onDragCancel = {
+                                                val totalY = dismissOffsetY.value + dragDismissDeltaY
+                                                dragDismissDeltaY = 0f
                                                 coroutineScope.launch {
+                                                    dismissOffsetY.snapTo(totalY)
                                                     dismissOffsetY.animateTo(0f)
                                                 }
                                             }
@@ -275,11 +279,12 @@ fun FullScreenPhotoViewerDialog(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer {
-                                        val dismissScale = (1f - (dismissOffsetY.value / 2500f)).coerceIn(0.75f, 1f)
+                                        val effectiveDismissY = dismissOffsetY.value + dragDismissDeltaY
+                                        val dismissScale = (1f - (effectiveDismissY / 2500f)).coerceIn(0.75f, 1f)
                                         scaleX = scale * dismissScale
                                         scaleY = scale * dismissScale
                                         translationX = offsetX
-                                        translationY = offsetY + dismissOffsetY.value
+                                        translationY = offsetY + effectiveDismissY
                                     }
                             )
                         }

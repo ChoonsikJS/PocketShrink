@@ -11,6 +11,7 @@ import android.net.Uri
     tableName = "photos",
     indices = [
         Index(value = ["bucket_id", "date_taken_epoch_ms"]),
+        Index(value = ["bucket_id", "is_trash_pending", "is_archived", "date_taken_epoch_ms"]),
         Index(value = ["is_screenshot", "date_taken_epoch_ms"]),
         Index(value = ["cluster_hash"]),
         Index(value = ["is_archived"]),

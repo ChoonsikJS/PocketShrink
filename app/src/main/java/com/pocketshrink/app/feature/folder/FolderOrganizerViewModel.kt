@@ -9,8 +9,10 @@ import com.pocketshrink.app.domain.model.Photo
 import com.pocketshrink.app.domain.repository.ArchiveRepository
 import com.pocketshrink.app.domain.repository.PhotoRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import com.pocketshrink.app.core.common.result.AppResult
 import com.pocketshrink.app.domain.repository.SettingsRepository
@@ -49,7 +51,9 @@ class FolderOrganizerViewModel @Inject constructor(
                     }
                 }).sortedByDescending { it.photoCount }
                 Triple(visibleFolders, archives, keptPhotos)
-            }.collect { (folders, archives, keptPhotos) ->
+            }
+            .flowOn(Dispatchers.Default)
+            .collect { (folders, archives, keptPhotos) ->
                 setState {
                     copy(
                         folders = folders,

@@ -515,7 +515,7 @@ private fun MonthlyPhotosTabContent(
                                         .size(200, 200)
                                         .precision(Precision.INEXACT)
                                         .allowHardware(true)
-                                        .crossfade(100)
+                                        .crossfade(false)
                                         .build()
                                 }
                                 Box(

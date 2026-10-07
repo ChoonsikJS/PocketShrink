@@ -529,7 +529,7 @@ private fun BatchTrashReviewBottomSheet(
                                 .size(240, 240)
                                 .precision(Precision.INEXACT)
                                 .allowHardware(true)
-                                .crossfade(100)
+                                .crossfade(false)
                                 .build()
                         }
                         AsyncImage(

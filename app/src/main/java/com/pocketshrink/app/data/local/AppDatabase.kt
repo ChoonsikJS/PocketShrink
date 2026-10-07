@@ -19,7 +19,7 @@ import com.pocketshrink.app.data.local.entity.PhotoEntity
         ArchiveEntity::class,
         ArchiveItemEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -32,6 +32,12 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE photos ADD COLUMN last_scanned_session_id INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_photos_last_scanned_session_id ON photos (last_scanned_session_id)")
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_photos_bucket_id_is_trash_pending_is_archived_date_taken_epoch_ms ON photos (bucket_id, is_trash_pending, is_archived, date_taken_epoch_ms)")
             }
         }
     }

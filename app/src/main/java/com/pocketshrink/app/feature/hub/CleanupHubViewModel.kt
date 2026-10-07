@@ -154,17 +154,25 @@ class CleanupHubViewModel @Inject constructor(
                 // 1. 최근 사진 (정리용 최신순 30장)
                 val recent = visibleActivePhotos.take(30)
 
-                // 2. 월별 그룹화 (dateTakenEpochMs 기준 yyyy-MM) - CPU 백그라운드 스레드에서 고속 연산
-                val monthKeyFormat = SimpleDateFormat("yyyy-MM", Locale.getDefault())
-                val monthDisplayFormat = SimpleDateFormat("yyyy년 M월", Locale.KOREAN)
+                // 2. 월별 그룹화 (dateTakenEpochMs 기준 yyyy-MM) - O(1) 캐시 캘린더 연산으로 GC Churn 및 CPU 낭비 제거
+                val calendar = java.util.Calendar.getInstance()
+                val dayToMonthKey = mutableMapOf<Long, String>()
 
                 val monthly = visibleActivePhotos
                     .groupBy { photo ->
-                        monthKeyFormat.format(Date(photo.dateTakenEpochMs))
+                        val dayKey = photo.dateTakenEpochMs / 86_400_000L
+                        dayToMonthKey.getOrPut(dayKey) {
+                            calendar.timeInMillis = photo.dateTakenEpochMs
+                            val y = calendar.get(java.util.Calendar.YEAR)
+                            val m = calendar.get(java.util.Calendar.MONTH) + 1
+                            String.format(java.util.Locale.US, "%04d-%02d", y, m)
+                        }
                     }
                     .map { (key, groupPhotos) ->
-                        val sampleDate = Date(groupPhotos.first().dateTakenEpochMs)
-                        val title = monthDisplayFormat.format(sampleDate)
+                        val parts = key.split("-")
+                        val year = parts.getOrNull(0) ?: "2026"
+                        val month = parts.getOrNull(1)?.toIntOrNull() ?: 1
+                        val title = "${year}년 ${month}월"
                         MonthlyPhotoGroup(
                             yearMonthKey = key,
                             title = title,
