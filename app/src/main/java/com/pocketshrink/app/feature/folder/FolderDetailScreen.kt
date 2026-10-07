@@ -256,66 +256,24 @@ fun FolderDetailScreen(
                             key = { _, photo -> photo.id }
                         ) { index, photo ->
                             val isSelected = photo.id in uiState.selectedPhotoIds
-                            val thumbnailRequest = remember(photo.uri) {
-                                ImageRequest.Builder(context)
-                                    .data(photo.uri)
-                                    .size(280, 280) // 썸네일 디코딩 크기 제약으로 OOM 및 GC 정체 해소
-                                    .precision(Precision.INEXACT)
-                                    .allowHardware(true)
-                                    .crossfade(100)
-                                    .build()
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .combinedClickable(
-                                        onClick = {
-                                            if (uiState.isSelectionMode) {
-                                                onEvent(FolderDetailUiEvent.TogglePhotoSelection(photo.id))
-                                            } else {
-                                                viewingPhotoIndex = index
-                                            }
-                                        },
-                                        onLongClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            if (!uiState.isSelectionMode) {
-                                                onEvent(FolderDetailUiEvent.TogglePhotoSelection(photo.id))
-                                            }
-                                        }
-                                    )
-                            ) {
-                                AsyncImage(
-                                    model = thumbnailRequest,
-                                    contentDescription = photo.fileName,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-
-                                // 다중 선택 체크 인디케이터
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(6.dp)
-                                ) {
-                                    if (isSelected) {
-                                        Icon(
-                                            imageVector = Icons.Default.CheckCircle,
-                                            contentDescription = "선택됨",
-                                            tint = CleanMint,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    } else if (uiState.isSelectionMode) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Circle,
-                                            contentDescription = "선택 안 됨",
-                                            tint = Color.White.copy(alpha = 0.7f),
-                                            modifier = Modifier.size(22.dp)
-                                        )
+                            PhotoGridThumbnailItem(
+                                photo = photo,
+                                isSelected = isSelected,
+                                isSelectionMode = uiState.isSelectionMode,
+                                onClick = {
+                                    if (uiState.isSelectionMode) {
+                                        onEvent(FolderDetailUiEvent.TogglePhotoSelection(photo.id))
+                                    } else {
+                                        viewingPhotoIndex = index
+                                    }
+                                },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    if (!uiState.isSelectionMode) {
+                                        onEvent(FolderDetailUiEvent.TogglePhotoSelection(photo.id))
                                     }
                                 }
-                            }
+                            )
                         }
                     }
                 }
@@ -493,3 +451,71 @@ fun FolderDetailScreen(
         }
     }
 }
+
+/**
+ * 갤러리 썸네일 셀 아이템 (개별 격리 컴포저블로 다중 선택 시 전체 그리드 Recomposition 방지)
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PhotoGridThumbnailItem(
+    photo: Photo,
+    isSelected: Boolean,
+    isSelectionMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val thumbnailRequest = remember(photo.uri) {
+        ImageRequest.Builder(context)
+            .data(photo.uri)
+            .size(280, 280) // 썸네일 디코딩 크기 제약으로 OOM 및 GC 정체 해소
+            .precision(Precision.INEXACT)
+            .allowHardware(true)
+            .crossfade(false)
+            .build()
+    }
+
+    Box(
+        modifier = modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(8.dp))
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+    ) {
+        AsyncImage(
+            model = thumbnailRequest,
+            contentDescription = photo.fileName,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // 다중 선택 체크 인디케이터
+        if (isSelected || isSelectionMode) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+            ) {
+                if (isSelected) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = "선택됨",
+                        tint = CleanMint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.Circle,
+                        contentDescription = "선택 안 됨",
+                        tint = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+

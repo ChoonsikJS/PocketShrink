@@ -589,7 +589,7 @@ fun FolderCard(
                             .size(260, 260)
                             .precision(Precision.INEXACT)
                             .allowHardware(true)
-                            .crossfade(100)
+                            .crossfade(false)
                             .build()
                     }
                     AsyncImage(

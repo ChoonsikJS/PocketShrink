@@ -9,7 +9,9 @@ import com.pocketshrink.app.domain.model.Folder
 import com.pocketshrink.app.domain.model.Photo
 import com.pocketshrink.app.domain.repository.PhotoRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -40,11 +42,13 @@ data class MonthlyPhotoGroup(
     }
 }
 
-private data class HubCombinedData(
-    val allPhotos: List<Photo>,
-    val activePhotos: List<Photo>,
-    val folders: List<Folder>,
-    val favorites: List<Photo>
+private data class HubProcessedData(
+    val totalCount: Int,
+    val totalBytes: Long,
+    val recent: List<Photo>,
+    val monthly: List<MonthlyPhotoGroup>,
+    val system: List<Folder>,
+    val custom: List<Folder>
 )
 
 data class CleanupHubUiState(
@@ -142,22 +146,19 @@ class CleanupHubViewModel @Inject constructor(
                         photo.bucketName.startsWith(".") || photo.filePath.split("/").any { it.startsWith(".") && it.length > 1 }
                     }
                 }
-                HubCombinedData(visiblePhotos, visibleActivePhotos, visibleFolders, visibleFavorites)
-            }.collect { data ->
-                val (allPhotos, activePhotos, folders, favorites) = data
 
                 // 기기 내 모든 폴더/앨범 포함 전체 사진 수 및 총 바이트 크기 실측
-                val totalCount = allPhotos.size
-                val totalBytes = allPhotos.sumOf { it.sizeBytes }
+                val totalCount = visiblePhotos.size
+                val totalBytes = visiblePhotos.sumOf { it.sizeBytes }
 
                 // 1. 최근 사진 (정리용 최신순 30장)
-                val recent = activePhotos.take(30)
+                val recent = visibleActivePhotos.take(30)
 
-                // 2. 월별 그룹화 (dateTakenEpochMs 기준 yyyy-MM)
+                // 2. 월별 그룹화 (dateTakenEpochMs 기준 yyyy-MM) - CPU 백그라운드 스레드에서 고속 연산
                 val monthKeyFormat = SimpleDateFormat("yyyy-MM", Locale.getDefault())
                 val monthDisplayFormat = SimpleDateFormat("yyyy년 M월", Locale.KOREAN)
 
-                val monthly = activePhotos
+                val monthly = visibleActivePhotos
                     .groupBy { photo ->
                         monthKeyFormat.format(Date(photo.dateTakenEpochMs))
                     }
@@ -174,31 +175,35 @@ class CleanupHubViewModel @Inject constructor(
                     }
                     .sortedByDescending { it.yearMonthKey }
 
-                // 3. 앨범 (기본 사진첩: 즐겨찾기, DCIM 내 모든 폴더, 카메라, 스크린샷 등) vs 기타 폴더 (사용자 생성: 1, 2, 3...)
-                val favoriteFolder = if (favorites.isNotEmpty()) {
+                // 3. 앨범 (기본 사진첩: 즐겨찾기, DCIM 내 모든 폴더, 카메라, 스크린샷 등) vs 기타 폴더
+                val favoriteFolder = if (visibleFavorites.isNotEmpty()) {
                     Folder(
                         bucketId = "favorites_virtual",
                         bucketName = "⭐ 즐겨찾는 사진",
                         relativePath = "DCIM/Favorites",
-                        photoCount = favorites.size,
-                        totalSizeBytes = favorites.sumOf { it.sizeBytes },
-                        coverPhotoUri = favorites.first().uri.toString()
+                        photoCount = visibleFavorites.size,
+                        totalSizeBytes = visibleFavorites.sumOf { it.sizeBytes },
+                        coverPhotoUri = visibleFavorites.first().uri.toString()
                     )
                 } else null
 
-                val system = (listOfNotNull(favoriteFolder) + folders.filter { isSystemAlbum(it) && it.bucketId != "favorites_virtual" })
+                val system = (listOfNotNull(favoriteFolder) + visibleFolders.filter { isSystemAlbum(it) && it.bucketId != "favorites_virtual" })
                     .sortedWith(compareByDescending<Folder> { it.bucketId == "favorites_virtual" }.thenByDescending { it.photoCount })
-                val custom = folders.filter { !isSystemAlbum(it) && it.bucketId != "favorites_virtual" }
+                val custom = visibleFolders.filter { !isSystemAlbum(it) && it.bucketId != "favorites_virtual" }
                     .sortedByDescending { it.photoCount }
 
+                HubProcessedData(totalCount, totalBytes, recent, monthly, system, custom)
+            }
+            .flowOn(Dispatchers.Default)
+            .collect { processed ->
                 setState {
                     copy(
-                        totalActivePhotosCount = totalCount,
-                        totalActivePhotosSizeBytes = totalBytes,
-                        recentPhotos = recent,
-                        monthlyGroups = monthly,
-                        systemAlbums = system,
-                        customFolders = custom,
+                        totalActivePhotosCount = processed.totalCount,
+                        totalActivePhotosSizeBytes = processed.totalBytes,
+                        recentPhotos = processed.recent,
+                        monthlyGroups = processed.monthly,
+                        systemAlbums = processed.system,
+                        customFolders = processed.custom,
                         isLoading = false,
                         isRefreshing = false
                     )

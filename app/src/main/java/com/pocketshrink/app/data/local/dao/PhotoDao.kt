@@ -30,11 +30,7 @@ interface PhotoDao {
         SELECT * FROM photos 
         WHERE (
             bucket_id = :bucketId 
-            OR (:folderName IS NOT NULL AND :folderName != '' AND (
-                bucket_name = :folderName 
-                OR bucket_name LIKE '%' || :folderName || '%' 
-                OR file_path LIKE '%/' || :folderName || '/%'
-            ))
+            OR (:folderName IS NOT NULL AND :folderName != '' AND bucket_name = :folderName)
         ) 
         AND is_trash_pending = 0 
         AND is_archived = 0 
@@ -46,11 +42,7 @@ interface PhotoDao {
         SELECT * FROM photos 
         WHERE (
             bucket_id = :bucketId 
-            OR (:folderName IS NOT NULL AND :folderName != '' AND (
-                bucket_name = :folderName 
-                OR bucket_name LIKE '%' || :folderName || '%' 
-                OR file_path LIKE '%/' || :folderName || '/%'
-            ))
+            OR (:folderName IS NOT NULL AND :folderName != '' AND bucket_name = :folderName)
         ) 
         AND is_trash_pending = 0 
         AND is_archived = 0 
@@ -62,11 +54,7 @@ interface PhotoDao {
         SELECT * FROM photos 
         WHERE (
             bucket_id = :bucketId 
-            OR (:folderName IS NOT NULL AND :folderName != '' AND (
-                bucket_name = :folderName 
-                OR bucket_name LIKE '%' || :folderName || '%' 
-                OR file_path LIKE '%/' || :folderName || '/%'
-            ))
+            OR (:folderName IS NOT NULL AND :folderName != '' AND bucket_name = :folderName)
         )
     """)
     suspend fun getPhotosByBucket(bucketId: String, folderName: String? = null): List<PhotoEntity>

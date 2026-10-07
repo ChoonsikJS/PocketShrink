@@ -416,7 +416,7 @@ private fun RecentPhotosTabContent(
                     .size(260, 260)
                     .precision(Precision.INEXACT)
                     .allowHardware(true)
-                    .crossfade(100)
+                    .crossfade(false)
                     .build()
             }
 
@@ -591,8 +591,18 @@ private fun FolderGridTabContent(
                             contentAlignment = Alignment.Center
                         ) {
                             if (folder.coverPhotoUri != null) {
+                                val context = LocalContext.current
+                                val coverRequest = remember(folder.coverPhotoUri) {
+                                    ImageRequest.Builder(context)
+                                        .data(folder.coverPhotoUri)
+                                        .size(260, 260)
+                                        .precision(Precision.INEXACT)
+                                        .allowHardware(true)
+                                        .crossfade(false)
+                                        .build()
+                                }
                                 AsyncImage(
-                                    model = folder.coverPhotoUri,
+                                    model = coverRequest,
                                     contentDescription = folder.name,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()

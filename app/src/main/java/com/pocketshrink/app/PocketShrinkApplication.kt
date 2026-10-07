@@ -22,7 +22,8 @@ class PocketShrinkApplication : Application(), ImageLoaderFactory {
                     .maxSizeBytes(250L * 1024 * 1024) // 250MB 디스크 캐시
                     .build()
             }
-            .crossfade(true)
+            .crossfade(false)
+            .allowHardware(true)
             .respectCacheHeaders(false)
             .build()
     }

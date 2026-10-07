@@ -139,7 +139,7 @@ fun FullScreenPhotoViewerDialog(
             // ==========================================
             // 🌟 1. 사진 목록 캐러셀 모드 (HorizontalPager)
             // ==========================================
-            val currentPhotos = remember(photos) { mutableStateListOf(*photos.toTypedArray()) }
+            val currentPhotos = remember(photos) { mutableStateListOf<Photo>().apply { addAll(photos) } }
             if (currentPhotos.isEmpty()) {
                 onDismissRequest()
                 return@Dialog
@@ -261,8 +261,15 @@ fun FullScreenPhotoViewerDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         if (photo != null) {
+                            val fullRequest = remember(photo.uri) {
+                                coil.request.ImageRequest.Builder(context)
+                                    .data(photo.uri)
+                                    .allowHardware(true)
+                                    .crossfade(false)
+                                    .build()
+                            }
                             AsyncImage(
-                                model = photo.uri,
+                                model = fullRequest,
                                 contentDescription = photo.fileName,
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
