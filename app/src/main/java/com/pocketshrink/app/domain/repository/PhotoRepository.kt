@@ -30,11 +30,6 @@ interface PhotoRepository {
     fun getKeptPhotos(): Flow<List<Photo>>
 
     /**
-     * 사용자가 보관(Keep)한 스크린샷 모음 스트림
-     */
-    fun getKeptScreenshots(): Flow<List<Photo>>
-
-    /**
      * 사용자가 즐겨찾기(Favorites)한 사진 모음 스트림
      */
     fun getFavoritePhotos(): Flow<List<Photo>>

@@ -135,7 +135,7 @@ class SwipeViewModel @Inject constructor(
             val filteredPhotos = rawPhotos.filter {
                 it.bucketId !in excludedBuckets &&
                 it.id !in excludedIds &&
-                !it.isKept
+                (!isScreenshotMode || !it.isKept)
             }
             val currentProcessed = processedCount.coerceAtLeast(mergedTrashed.size)
             copy(
@@ -192,7 +192,7 @@ class SwipeViewModel @Inject constructor(
                 it.bucketId !in excludedBuckets &&
                 it.id !in pendingTrashedIds &&
                 it.id !in pendingKeptIds &&
-                !it.isKept
+                (!uiState.value.isScreenshotMode || !it.isKept)
             }
 
             if (nextPhotos.isNotEmpty()) {

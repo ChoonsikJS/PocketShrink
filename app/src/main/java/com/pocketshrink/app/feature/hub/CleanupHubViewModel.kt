@@ -11,7 +11,6 @@ import com.pocketshrink.app.domain.repository.PhotoRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -49,9 +48,7 @@ private data class HubProcessedData(
     val recent: List<Photo>,
     val monthly: List<MonthlyPhotoGroup>,
     val system: List<Folder>,
-    val custom: List<Folder>,
-    val keptPhotos: List<Photo> = emptyList(),
-    val keptScreenshots: List<Photo> = emptyList()
+    val custom: List<Folder>
 )
 
 data class CleanupHubUiState(
@@ -62,8 +59,6 @@ data class CleanupHubUiState(
     val monthlyGroups: List<MonthlyPhotoGroup> = emptyList(),
     val systemAlbums: List<Folder> = emptyList(),
     val customFolders: List<Folder> = emptyList(),
-    val keptPhotos: List<Photo> = emptyList(),
-    val keptScreenshots: List<Photo> = emptyList(),
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false
 ) : UiState {
@@ -113,11 +108,10 @@ class CleanupHubViewModel @Inject constructor(
         loadData()
     }
 
-    @OptIn(kotlinx.coroutines.FlowPreview::class)
     private fun loadData() {
         // Step 1: 0.05초 즉시 Room DB 캐시 데이터 관찰 및 방출 (체감 로딩 0초)
         viewModelScope.launch {
-            val mainDataFlow = combine(
+            combine(
                 photoRepository.getAllPhotos(),
                 photoRepository.getAllActivePhotos(),
                 photoRepository.getAllFolders(),
@@ -208,18 +202,6 @@ class CleanupHubViewModel @Inject constructor(
 
                 HubProcessedData(totalCount, totalBytes, recent, monthly, system, custom)
             }
-
-            val keptFlow = combine(
-                photoRepository.getKeptPhotos(),
-                photoRepository.getKeptScreenshots()
-            ) { kept, keptScreenshots ->
-                kept to keptScreenshots
-            }
-
-            combine(mainDataFlow, keptFlow) { processed, (kept, keptScreenshots) ->
-                processed.copy(keptPhotos = kept, keptScreenshots = keptScreenshots)
-            }
-            .debounce(250L)
             .flowOn(Dispatchers.Default)
             .collect { processed ->
                 setState {
@@ -230,8 +212,6 @@ class CleanupHubViewModel @Inject constructor(
                         monthlyGroups = processed.monthly,
                         systemAlbums = processed.system,
                         customFolders = processed.custom,
-                        keptPhotos = processed.keptPhotos,
-                        keptScreenshots = processed.keptScreenshots,
                         isLoading = false,
                         isRefreshing = false
                     )
@@ -280,7 +260,6 @@ class CleanupHubViewModel @Inject constructor(
             }
 
             is CleanupHubUiEvent.Refresh -> {
-                if (uiState.value.isRefreshing) return
                 viewModelScope.launch {
                     setState { copy(isRefreshing = true) }
                     val result = runCatching { photoRepository.syncMediaStore() }

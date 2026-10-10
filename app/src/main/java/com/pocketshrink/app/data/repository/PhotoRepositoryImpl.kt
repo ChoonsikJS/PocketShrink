@@ -4,7 +4,6 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.map
-import androidx.room.withTransaction
 import com.pocketshrink.app.core.common.result.AppResult
 import com.pocketshrink.app.data.local.AppDatabase
 import com.pocketshrink.app.data.local.entity.toEntity
@@ -98,12 +97,6 @@ class PhotoRepositoryImpl @Inject constructor(
 
     override fun getKeptPhotos(): Flow<List<Photo>> {
         return database.photoDao().getKeptPhotosFlow().map { list ->
-            list.map { it.toDomain() }
-        }
-    }
-
-    override fun getKeptScreenshots(): Flow<List<Photo>> {
-        return database.photoDao().getKeptScreenshotsFlow().map { list ->
             list.map { it.toDomain() }
         }
     }
@@ -368,39 +361,35 @@ class PhotoRepositoryImpl @Inject constructor(
                 )
             }
             
+            // 300개 단위 청킹 삽입으로 SQLite Write Lock 독점 방지 (UI 쿼리 기아 해소)
+            entities.chunked(300).forEach { chunk ->
+                database.photoDao().insertPhotos(chunk)
+            }
+
+            // O(1) 원자적 세션 정리 (최근 60초 이내 폴더 스캔 사진 보호 그레이스 피리어드 적용으로 레이스 방지)
+            database.photoDao().deletePhotosNotScannedInSession(
+                currentSessionId = currentSessionId,
+                graceThreshold = currentSessionId - 60_000L
+            )
+
             // 이미 스캔된 photos를 전달하여 MediaStore 이중 쿼리 병목(PERF-03) 원천 제거
             val foldersResult = mediaStoreScanner.scanFolders(photos)
-            val distinctFolders = if (foldersResult is AppResult.Success) {
+            if (foldersResult is AppResult.Success) {
                 val scannedFolders = foldersResult.data.toMutableList()
                 // 보조 스캔: 실제 물리 디렉토리가 존재하는 서브폴더 보존 및 실측값 보정
                 runCatching { scanPhysicalFolders(scannedFolders) }
 
                 // 중복 방어: 혹시라도 scanPhysicalFolders 이후 이름/상대경로 중복이 있다면 1개로 distinctBy
-                scannedFolders.distinctBy {
+                val distinctFolders = scannedFolders.distinctBy {
                     "${it.name.lowercase().trim()}_${it.relativePath.lowercase().trim('/')}"
                 }
-            } else null
 
-            // 원자적 단일 트랜잭션으로 청크 삽입 및 정리를 일괄 수행하여 Room Invalidation 알림을 1회로 통합 (OOM/GC 셧다운 방지)
-            database.withTransaction {
-                entities.chunked(300).forEach { chunk ->
-                    database.photoDao().insertPhotos(chunk)
+                distinctFolders.chunked(100).forEach { chunk ->
+                    database.folderDao().upsertFolders(chunk.map { it.toEntity() })
                 }
-
-                // O(1) 원자적 세션 정리 (최근 60초 이내 폴더 스캔 사진 보호 그레이스 피리어드 적용으로 레이스 방지)
-                database.photoDao().deletePhotosNotScannedInSession(
-                    currentSessionId = currentSessionId,
-                    graceThreshold = currentSessionId - 60_000L
-                )
-
-                if (distinctFolders != null) {
-                    distinctFolders.chunked(100).forEach { chunk ->
-                        database.folderDao().upsertFolders(chunk.map { it.toEntity() })
-                    }
-                    val activeBucketIds = distinctFolders.map { it.bucketId }
-                    if (activeBucketIds.isNotEmpty()) {
-                        database.folderDao().deleteFoldersNotIn(activeBucketIds)
-                    }
+                val activeBucketIds = distinctFolders.map { it.bucketId }
+                if (activeBucketIds.isNotEmpty()) {
+                    database.folderDao().deleteFoldersNotIn(activeBucketIds)
                 }
             }
 

@@ -277,21 +277,12 @@ fun SwipeCleanupScreen(
             )
         }
 
-        // 6. 사진 탭 시 전체화면 핀치 줌 뷰어 다이얼로그 (전체 스와이프 덱 캐러셀 연동 및 클립보드 복사 지원)
+        // 6. 사진 탭 시 전체화면 핀치 줌 뷰어 다이얼로그
         viewerPhoto?.let { photo ->
-            val initialIdx = uiState.photos.indexOf(photo).let { if (it >= 0) it else 0 }
             FullScreenPhotoViewerDialog(
-                photos = if (uiState.photos.isNotEmpty()) uiState.photos else listOf(photo),
-                initialIndex = initialIdx,
-                availableFolders = uiState.folders,
-                onMovePhoto = { targetPhoto, targetFolder ->
-                    onEvent(SwipeUiEvent.AssignToFolder(targetFolder.bucketId, targetPhoto))
-                    viewerPhoto = null
-                },
-                onDeletePhoto = { targetPhoto ->
-                    onEvent(SwipeUiEvent.SwipeLeft(targetPhoto))
-                    viewerPhoto = null
-                },
+                title = photo.fileName,
+                subtitle = "${String.format("%.1f MB", photo.sizeBytes / (1024.0 * 1024.0))} · ${photo.bucketName}",
+                imageUri = photo.uri,
                 onDismissRequest = { viewerPhoto = null }
             )
         }

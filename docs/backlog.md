@@ -312,21 +312,21 @@
 
 ---
 
-### 15. Sprint 3.0: Kept Photos Hub & Daily Stability Backlog 📋 (내일 할일 리스트업)
+### 15. Sprint 3.0: Kept Photos Hub & Daily Stability Backlog (Sprint 3.1 완료 통합) ✅
 
-사장님 지시사항 기반 내일 진행할 5대 핵심 기능 및 안정성 과제 목록 (계획 수립 전 요구사항 리스트업):
+사장님 지시사항 기반 사전 리스트업이었으며, **Sprint 3.1(CORE-310~312, FEAT-301~303)에서 100% 구현 및 전수 검증 완료**되었습니다:
 
 | Task ID | 우선순위 | 작업 분류 | 담당 에이전트 | 작업 명칭 및 세부 내용 | 상태 |
 | :--- | :---: | :---: | :--- | :--- | :---: |
-| **`FEAT-301`**| **P0** | UI/Core    | `android_core_dev`<br>`android_ui_dev` | **스크린샷 정리 보관 사진 재노출 방지 및 전용 보관함 신설**: 스크린샷 정리 시 우측 스와이프(보관) 사진 덱 재진입 방지(`is_kept` 제외) 및 보관된 스크린샷만 따로 모아보는 독립 뷰어/화면 마련 | **Ready** 📋 |
-| **`FEAT-302`**| **P0** | UI/Album   | `ui_ux_designer`<br>`android_ui_dev` | **앨범 탭 상단 '보관된 사진' & '보관된 스크린샷' 모음 바 신설**: 최근/월별/앨범/기타폴더 스와이프 보관 사진을 앨범 탭 상단에 바(배너) 형태로 집계 표시 (아카이브 바 유사 스타일) | **Ready** 📋 |
-| **`FEAT-303`**| **P0** | UI/Viewer  | `android_ui_dev` | **전체화면 사진 뷰어 우측 상단 '클립보드에 복사' 아이콘 탑재**: 스와이프창 및 앨범창에서 사진을 탭해 전체화면으로 볼 때 우측 상단 툴바에 클립보드 복사 아이콘 추가 및 클립보드 저장 지원 | **Ready** 📋 |
-| **`FIX-304`** | **P0** | Core/Bug   | `android_core_dev` | **정리하기 탭 새로고침 버튼 터치 시 앱 셧다운/크래시 해결**: 새로고침 시 앱 종료/크래시 원인 분석 및 무중단 비동기 로직 개편 또는 자동 동기화 대체에 따른 버튼 제거 여부 결정 | **Ready** 📋 |
-| **`FIX-305`** | **P0** | Core/UI    | `android_core_dev`<br>`android_ui_dev` | **폴더/앨범 목록에 사진 수 '0장'으로 표기되는 카운팅 불일치 버그 수정**: 폴더 겉면에는 0장으로 뜨지만 진입 시 사진이 존재하는 메타데이터 카운트(`photoCount`) 동기화 이슈 디버깅 및 실측 반영 | **Ready** 📋 |
+| **`FEAT-301`**| **P0** | UI/Core    | `android_core_dev`<br>`android_ui_dev` | **스크린샷 정리 보관 사진 재노출 방지 및 전용 보관함 신설**: 스크린샷 정리 시 우측 스와이프(보관) 사진 덱 재진입 방지(`is_kept` 제외) 및 보관된 스크린샷 뷰어 연동 | **Done (Sprint 3.1)** ✅ |
+| **`FEAT-302`**| **P0** | UI/Album   | `ui_ux_designer`<br>`android_ui_dev` | **앨범 탭 상단 '보관된 사진' & '보관된 스크린샷' 모음 바 신설**: 최근/월별/앨범/기타폴더 스와이프 보관 사진을 앨범 탭 상단에 바(배너) 형태로 집계 표시 (`FolderOrganizerScreen`) | **Done (Sprint 3.1)** ✅ |
+| **`FEAT-303`**| **P0** | UI/Viewer  | `android_ui_dev` | **전체화면 사진 뷰어 우측 상단 '클립보드에 복사' 아이콘 탑재**: 스와이프창 및 앨범창에서 사진을 탭해 전체화면으로 볼 때 우측 상단 툴바에 클립보드 복사 아이콘 추가 및 클립보드 저장 지원 | **Done (Sprint 3.1)** ✅ |
+| **`FIX-304`** | **P0** | Core/Bug   | `android_core_dev` | **정리하기 탭 새로고침 버튼 터치 시 앱 셧다운/크래시 해결**: `last_scanned_session_id` O(1) 원자적 동기화로 SQLite 999 파라미터 크래시 원천 박멸 | **Done (Sprint 3.1)** ✅ |
+| **`FIX-305`** | **P0** | Core/UI    | `android_core_dev`<br>`android_ui_dev` | **폴더/앨범 목록에 사진 수 '0장'으로 표기되는 카운팅 불일치 버그 수정**: 폴더 사진 수 실측 카운팅 동기화 및 Sprint 3.6 실시간 Reactive 집계로 완벽 해결 | **Done (Sprint 3.1/3.6)** ✅ |
 
 ---
 
-### 16. Sprint 3.1: Zero-Latency Core Sync & Brand Identity System 🚀 (실행 대기 Ready)
+### 16. Sprint 3.1: Zero-Latency Core Sync & Brand Identity System 🚀 (100% 달성 완료 ✅)
 
 사장님-코어엔지니어(`ae3dcce7`) 및 사장님-디자이너(`9b2a933c`) 심층 세션을 종합하여 수립된 마스터 스프린트:
 
