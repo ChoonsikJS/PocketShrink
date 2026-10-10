@@ -28,15 +28,22 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Screenshot
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.pocketshrink.app.ui.theme.ElectricViolet
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -96,6 +103,7 @@ fun CleanupHubScreen(
 ) {
     var folderToDelete by remember { mutableStateOf<Folder?>(null) }
     var previewPhotoIndex by remember { mutableStateOf<Int?>(null) }
+    var viewingKeptList by remember { mutableStateOf<List<Photo>?>(null) }
 
     if (folderToDelete != null) {
         val folder = folderToDelete!!
@@ -240,6 +248,10 @@ fun CleanupHubScreen(
                         FolderGridTabContent(
                             folders = uiState.systemAlbums,
                             emptyMessage = "기본 사진첩 앨범이 없습니다.",
+                            keptPhotosCount = uiState.keptPhotos.size,
+                            keptScreenshotsCount = uiState.keptScreenshots.size,
+                            onKeptPhotosClick = { viewingKeptList = uiState.keptPhotos },
+                            onKeptScreenshotsClick = { viewingKeptList = uiState.keptScreenshots },
                             onFolderClick = { folder ->
                                 onEvent(CleanupHubUiEvent.OpenFolderDetail(folder.bucketId, folder.name))
                             },
@@ -292,6 +304,30 @@ fun CleanupHubScreen(
                     onEvent(CleanupHubUiEvent.CopyPhoto(photo))
                 },
                 onDismissRequest = { previewPhotoIndex = null }
+            )
+        }
+    }
+
+    // 🌟 보관된 사진 / 보관된 스크린샷 모아보기 전체화면 뷰어
+    if (viewingKeptList != null) {
+        val keptList = viewingKeptList!!
+        if (keptList.isEmpty()) {
+            viewingKeptList = null
+        } else {
+            com.pocketshrink.app.feature.common.FullScreenPhotoViewerDialog(
+                photos = keptList,
+                initialIndex = 0,
+                availableFolders = uiState.allFolders,
+                onMovePhoto = { photo, targetFolder ->
+                    onEvent(CleanupHubUiEvent.MovePhoto(photo, targetFolder))
+                },
+                onDeletePhoto = { photo ->
+                    onEvent(CleanupHubUiEvent.DeletePhoto(photo))
+                },
+                onCopyPhoto = { photo ->
+                    onEvent(CleanupHubUiEvent.CopyPhoto(photo))
+                },
+                onDismissRequest = { viewingKeptList = null }
             )
         }
     }
@@ -550,10 +586,14 @@ private fun MonthlyPhotosTabContent(
 private fun FolderGridTabContent(
     folders: List<Folder>,
     emptyMessage: String,
+    keptPhotosCount: Int = 0,
+    keptScreenshotsCount: Int = 0,
+    onKeptPhotosClick: (() -> Unit)? = null,
+    onKeptScreenshotsClick: (() -> Unit)? = null,
     onFolderClick: (Folder) -> Unit,
     onStartCleanup: (Folder) -> Unit
 ) {
-    if (folders.isEmpty()) {
+    if (folders.isEmpty() && keptPhotosCount == 0 && keptScreenshotsCount == 0) {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
@@ -572,6 +612,34 @@ private fun FolderGridTabContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // 🌟 보관된 사진 모음 바 (FEAT: 보관된 사진 아카이브 바)
+            if (keptPhotosCount > 0 && onKeptPhotosClick != null) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    KeptArchiveBar(
+                        title = "보관된 사진",
+                        subtitle = "스와이프 및 정리에서 안전하게 보관한 사진 모음",
+                        count = keptPhotosCount,
+                        icon = Icons.Default.CheckCircle,
+                        accentColor = CleanMint,
+                        onClick = onKeptPhotosClick
+                    )
+                }
+            }
+
+            // 🌟 보관된 스크린샷 모음 바 (FEAT: 보관된 스크린샷 아카이브 바)
+            if (keptScreenshotsCount > 0 && onKeptScreenshotsClick != null) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    KeptArchiveBar(
+                        title = "보관된 스크린샷",
+                        subtitle = "스크린샷 정리에서 안전하게 보관한 스크린샷 모음",
+                        count = keptScreenshotsCount,
+                        icon = Icons.Default.Screenshot,
+                        accentColor = ElectricViolet,
+                        onClick = onKeptScreenshotsClick
+                    )
+                }
+            }
+
             items(folders, key = { it.bucketId }) { folder ->
                 Card(
                     shape = RoundedCornerShape(12.dp),
@@ -657,3 +725,101 @@ private fun FolderGridTabContent(
         }
     }
 }
+
+/**
+ * 🌟 보관된 사진 / 스크린샷 아카이브 배너 바
+ */
+@Composable
+private fun KeptArchiveBar(
+    title: String,
+    subtitle: String,
+    count: Int,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    Surface(
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.2.dp, accentColor.copy(alpha = 0.4f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(
+                            Brush.linearGradient(listOf(accentColor, accentColor.copy(alpha = 0.7f))),
+                            CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = if (accentColor == CleanMint) Color.Black else Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = accentColor.copy(alpha = 0.2f)
+                        ) {
+                            Text(
+                                text = "${count}장",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = accentColor,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                contentDescription = "보기",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+

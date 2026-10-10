@@ -31,7 +31,7 @@ interface FolderDao {
                (
                    SELECT uri_string 
                    FROM photos 
-                   WHERE bucket_id = f.bucket_id 
+                   WHERE (bucket_id = f.bucket_id OR (f.bucket_name != '' AND bucket_name = f.bucket_name))
                      AND is_trash_pending = 0 
                      AND is_archived = 0 
                    ORDER BY date_taken_epoch_ms DESC 
@@ -39,7 +39,7 @@ interface FolderDao {
                ) AS latest_photo_uri
         FROM folders f
         LEFT JOIN photos p 
-          ON p.bucket_id = f.bucket_id 
+          ON (p.bucket_id = f.bucket_id OR (f.bucket_name != '' AND p.bucket_name = f.bucket_name))
          AND p.is_trash_pending = 0 
          AND p.is_archived = 0
         GROUP BY f.bucket_id

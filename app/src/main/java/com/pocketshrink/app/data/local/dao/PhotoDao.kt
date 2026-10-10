@@ -95,6 +95,9 @@ interface PhotoDao {
     @Query("SELECT * FROM photos WHERE is_kept = 1 AND is_trash_pending = 0 AND is_archived = 0 ORDER BY date_taken_epoch_ms DESC")
     fun getKeptPhotosFlow(): Flow<List<PhotoEntity>>
 
+    @Query("SELECT * FROM photos WHERE is_screenshot = 1 AND is_kept = 1 AND is_trash_pending = 0 AND is_archived = 0 ORDER BY date_taken_epoch_ms DESC")
+    fun getKeptScreenshotsFlow(): Flow<List<PhotoEntity>>
+
     @Query("SELECT media_store_id FROM photos WHERE is_trash_pending = 1")
     suspend fun getTrashPendingPhotoIds(): List<Long>
 

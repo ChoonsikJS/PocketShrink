@@ -236,6 +236,7 @@ class SwipeTrashReviewLogicTest {
         override fun getScreenshots(): Flow<List<Photo>> = flowOf(emptyList())
         override suspend fun getRecentScreenshots(limit: Int): List<Photo> = activePhotos
         override fun getKeptPhotos(): Flow<List<Photo>> = flowOf(emptyList())
+        override fun getKeptScreenshots(): Flow<List<Photo>> = flowOf(emptyList())
         override fun getFavoritePhotos(): Flow<List<Photo>> = flowOf(emptyList())
         override fun getPhotosByBucket(bucketId: String, folderName: String?): Flow<List<Photo>> = flowOf(emptyList())
         override suspend fun syncFolderPhotos(bucketId: String, folderName: String?): AppResult<Int> = AppResult.Success(0)
