@@ -41,7 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.DriveFileMove
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.AlertDialog
@@ -422,7 +422,7 @@ fun FullScreenPhotoViewerDialog(
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.DriveFileMove,
+                                    imageVector = Icons.AutoMirrored.Filled.DriveFileMove,
                                     contentDescription = "폴더 이동",
                                     tint = Color.White,
                                     modifier = Modifier.size(20.dp)
@@ -628,16 +628,17 @@ fun FullScreenPhotoViewerDialog(
             var offsetX by remember { mutableFloatStateOf(0f) }
             var offsetY by remember { mutableFloatStateOf(0f) }
             val singleDismissOffsetY = remember { Animatable(0f) }
-            val singleBgAlpha = remember {
+            var singleDragDismissDeltaY by remember { mutableFloatStateOf(0f) }
+            val singleBgAlpha by remember {
                 derivedStateOf {
-                    (1f - (singleDismissOffsetY.value / 800f)).coerceIn(0.2f, 1f)
+                    (1f - ((singleDismissOffsetY.value + singleDragDismissDeltaY) / 800f)).coerceIn(0.2f, 1f)
                 }
             }
 
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = singleBgAlpha.value))
+                    .background(Color.Black.copy(alpha = singleBgAlpha))
                     .clipToBounds()
                     .pointerInput(Unit) {
                         detectTapGestures(
@@ -678,26 +679,29 @@ fun FullScreenPhotoViewerDialog(
                             Modifier.pointerInput(Unit) {
                                 detectDragGestures(
                                     onDrag = { change, dragAmount ->
-                                        if (scale <= 1.05f && (dragAmount.y > 0 || singleDismissOffsetY.value > 0)) {
+                                        if (scale <= 1.05f && (dragAmount.y > 0 || (singleDismissOffsetY.value + singleDragDismissDeltaY) > 0)) {
                                             change.consume()
-                                            coroutineScope.launch {
-                                                val nextY = (singleDismissOffsetY.value + dragAmount.y).coerceAtLeast(0f)
-                                                singleDismissOffsetY.snapTo(nextY)
-                                            }
+                                            singleDragDismissDeltaY = (singleDragDismissDeltaY + dragAmount.y).coerceAtLeast(-singleDismissOffsetY.value)
                                         }
                                     },
                                     onDragEnd = {
-                                        if (singleDismissOffsetY.value > 250f) {
+                                        val totalY = singleDismissOffsetY.value + singleDragDismissDeltaY
+                                        singleDragDismissDeltaY = 0f
+                                        if (totalY > 250f) {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             onDismissRequest()
                                         } else {
                                             coroutineScope.launch {
+                                                singleDismissOffsetY.snapTo(totalY)
                                                 singleDismissOffsetY.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
                                             }
                                         }
                                     },
                                     onDragCancel = {
+                                        val totalY = singleDismissOffsetY.value + singleDragDismissDeltaY
+                                        singleDragDismissDeltaY = 0f
                                         coroutineScope.launch {
+                                            singleDismissOffsetY.snapTo(totalY)
                                             singleDismissOffsetY.animateTo(0f)
                                         }
                                     }
@@ -710,11 +714,12 @@ fun FullScreenPhotoViewerDialog(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            val dismissScale = (1f - (singleDismissOffsetY.value / 2500f)).coerceIn(0.75f, 1f)
+                            val effectiveDismissY = singleDismissOffsetY.value + singleDragDismissDeltaY
+                            val dismissScale = (1f - (effectiveDismissY / 2500f)).coerceIn(0.75f, 1f)
                             scaleX = scale * dismissScale
                             scaleY = scale * dismissScale
                             translationX = offsetX
-                            translationY = offsetY + singleDismissOffsetY.value
+                            translationY = offsetY + effectiveDismissY
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -726,8 +731,15 @@ fun FullScreenPhotoViewerDialog(
                             modifier = Modifier.fillMaxSize()
                         )
                     } else if (imageUri != null) {
+                        val singleRequest = remember(imageUri) {
+                            coil.request.ImageRequest.Builder(context)
+                                .data(imageUri)
+                                .allowHardware(true)
+                                .crossfade(false)
+                                .build()
+                        }
                         AsyncImage(
-                            model = imageUri,
+                            model = singleRequest,
                             contentDescription = title,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize()
