@@ -23,7 +23,8 @@ class FolderOrganizerViewModel @Inject constructor(
     private val photoRepository: PhotoRepository,
     private val archiveRepository: ArchiveRepository,
     private val settingsRepository: SettingsRepository,
-    val archiveProgressManager: com.pocketshrink.app.core.archive.ArchiveProgressManager
+    val archiveProgressManager: com.pocketshrink.app.core.archive.ArchiveProgressManager,
+    @com.pocketshrink.app.di.ApplicationScope private val appScope: kotlinx.coroutines.CoroutineScope
 ) : BaseViewModel<FolderOrganizerUiState, FolderOrganizerUiEvent, FolderOrganizerUiSideEffect>(
     initialState = FolderOrganizerUiState(isLoading = true)
 ) {
@@ -32,6 +33,7 @@ class FolderOrganizerViewModel @Inject constructor(
         loadData()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { photoRepository.syncMediaStore() }
+            runCatching { archiveRepository.syncArchives() }
         }
     }
 
@@ -68,6 +70,22 @@ class FolderOrganizerViewModel @Inject constructor(
 
     override fun onEvent(event: FolderOrganizerUiEvent) {
         when (event) {
+            is FolderOrganizerUiEvent.Refresh -> {
+                if (uiState.value.isRefreshing) return
+                viewModelScope.launch {
+                    setState { copy(isRefreshing = true) }
+                    val startTime = System.currentTimeMillis()
+                    runCatching { photoRepository.syncMediaStore() }
+                    runCatching { archiveRepository.syncArchives() }
+                    val elapsed = System.currentTimeMillis() - startTime
+                    if (elapsed < 400L) {
+                        kotlinx.coroutines.delay(400L - elapsed)
+                    }
+                    setState { copy(isRefreshing = false) }
+                    emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("앨범 목록이 동기화되었습니다."))
+                }
+            }
+
             is FolderOrganizerUiEvent.SelectCategory -> {
                 setState { copy(selectedCategory = event.category) }
             }
@@ -105,12 +123,21 @@ class FolderOrganizerViewModel @Inject constructor(
             }
 
             is FolderOrganizerUiEvent.PhotoDropToFolder -> {
+                val targetFolder = uiState.value.folders.firstOrNull { it.bucketId == event.targetBucketId }
                 val updatedFolders = uiState.value.folders.map { folder ->
                     if (folder.bucketId == event.targetBucketId) {
                         folder.copy(photoCount = folder.photoCount + event.photoCount)
                     } else folder
                 }
                 setState { copy(folders = updatedFolders, hoveredFolderBucketId = null) }
+                if (event.photoIds.isNotEmpty() && targetFolder != null) {
+                    viewModelScope.launch {
+                        event.photoIds.forEach { photoId ->
+                            photoRepository.movePhotoToBucket(photoId, targetFolder.bucketId, targetFolder.name)
+                        }
+                        photoRepository.syncMediaStore()
+                    }
+                }
                 emitSideEffect(FolderOrganizerUiSideEffect.ShowToast("${event.photoCount}장의 사진이 이동되었습니다."))
             }
 
@@ -181,7 +208,7 @@ class FolderOrganizerViewModel @Inject constructor(
                 val photos = uiState.value.activeCompressPhotos ?: return
                 val isAllPhotosInFolder = photos.size >= folder.photoCount
                 setState { copy(activeCompressPhotos = null, activeCompressFolder = null) }
-                viewModelScope.launch {
+                appScope.launch {
                     val isSmart = event.preset == com.pocketshrink.app.feature.archive.CompressionPreset.SMART_LIGHTWEIGHT
                     val level = if (isSmart) 9 else 5
                     val result = if (event.mergeArchiveId != null) {

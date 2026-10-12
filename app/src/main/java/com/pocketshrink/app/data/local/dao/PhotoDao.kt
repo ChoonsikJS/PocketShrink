@@ -107,6 +107,15 @@ interface PhotoDao {
     @Query("UPDATE photos SET is_archived = 1, archive_id = :archiveId WHERE media_store_id IN (:ids)")
     suspend fun markAsArchived(ids: List<Long>, archiveId: String)
 
+    @Query("UPDATE photos SET is_archived = 0, archive_id = NULL WHERE media_store_id IN (:ids)")
+    suspend fun unmarkArchived(ids: List<Long>)
+
+    @Query("UPDATE photos SET is_archived = 0, archive_id = NULL WHERE archive_id = :archiveId")
+    suspend fun unmarkArchivedByArchiveId(archiveId: String)
+
+    @Query("UPDATE photos SET is_archived = 0, archive_id = NULL WHERE archive_id = :archiveId AND file_name IN (:fileNames)")
+    suspend fun unmarkArchivedByFileNames(archiveId: String, fileNames: List<String>)
+
     @Query("SELECT * FROM photos WHERE media_store_id IN (:ids)")
     suspend fun getPhotosByIds(ids: List<Long>): List<PhotoEntity>
 

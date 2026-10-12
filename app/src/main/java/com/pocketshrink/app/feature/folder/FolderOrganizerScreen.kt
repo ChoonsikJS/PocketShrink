@@ -69,7 +69,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -143,10 +147,12 @@ data class FolderOrganizerUiState(
     val isLoading: Boolean = false,
     val isCleanupDialogOpen: Boolean = false,
     val pendingCleanupArchiveId: String? = null,
-    val pendingCleanupFolder: Folder? = null
+    val pendingCleanupFolder: Folder? = null,
+    val isRefreshing: Boolean = false
 ) : UiState
 
 sealed interface FolderOrganizerUiEvent : UiEvent {
+    data object Refresh : FolderOrganizerUiEvent
     data class SelectCategory(val category: String) : FolderOrganizerUiEvent
     data class UpdateSearchQuery(val query: String) : FolderOrganizerUiEvent
     data class ClickFolder(val folder: Folder) : FolderOrganizerUiEvent
@@ -154,7 +160,7 @@ sealed interface FolderOrganizerUiEvent : UiEvent {
     data object OpenCreateFolderDialog : FolderOrganizerUiEvent
     data object DismissCreateFolderDialog : FolderOrganizerUiEvent
     data class CreateFolder(val name: String, val tag: FolderCategoryTag?, val autoCompress: Boolean) : FolderOrganizerUiEvent
-    data class PhotoDropToFolder(val targetBucketId: String, val photoCount: Int) : FolderOrganizerUiEvent
+    data class PhotoDropToFolder(val targetBucketId: String, val photoCount: Int, val photoIds: List<Long> = emptyList()) : FolderOrganizerUiEvent
     data class DeleteFolder(val bucketId: String, val folderName: String) : FolderOrganizerUiEvent
     data class MoveFolderSubfolder(val sourceBucketId: String, val targetBucketId: String) : FolderOrganizerUiEvent
     data class MergeFolderPhotos(val sourceBucketId: String, val targetBucketId: String) : FolderOrganizerUiEvent
@@ -301,10 +307,23 @@ fun FolderOrganizerScreen(
         containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier
     ) { paddingValues ->
+        val pullRefreshState = rememberPullToRefreshState()
+        if (pullRefreshState.isRefreshing) {
+            LaunchedEffect(true) {
+                onEvent(FolderOrganizerUiEvent.Refresh)
+            }
+        }
+        LaunchedEffect(uiState.isRefreshing) {
+            if (!uiState.isRefreshing) {
+                pullRefreshState.endRefresh()
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .nestedScroll(pullRefreshState.nestedScrollConnection)
         ) {
             Column(
                 modifier = Modifier.fillMaxSize()
@@ -371,13 +390,12 @@ fun FolderOrganizerScreen(
             }
         }
 
-        // 🌟 하단 미니 플로팅 캡슐 바 (백그라운드 압축 진행 상태)
-        com.pocketshrink.app.feature.archive.ArchiveFloatingMiniBar(
-            state = archiveProgressState,
-            onExpand = { onEvent(FolderOrganizerUiEvent.ExpandArchiveProgress) },
-            modifier = Modifier.align(Alignment.BottomCenter)
+        PullToRefreshContainer(
+            state = pullRefreshState,
+            modifier = Modifier.align(Alignment.TopCenter)
         )
-    }
+
+        }
 
         // 🌟 폴더 길게 누름(Long-Press) 컨텍스트 메뉴 바텀시트 (5가지 옵션)
         if (contextMenuFolder != null) {
@@ -499,12 +517,6 @@ fun FolderOrganizerScreen(
                 onDismissRequest = { isKeptViewerOpen = false }
             )
         }
-
-        // 🌟 실시간 ZIP 압축 진행 다이얼로그 (백그라운드 전환 지원)
-        com.pocketshrink.app.feature.archive.ArchiveProgressDialog(
-            state = archiveProgressState,
-            onMinimize = { onEvent(FolderOrganizerUiEvent.MinimizeArchiveProgress) }
-        )
 
         // 🌟 폴더 전수 압축 시 팟샤 보관함 이동 & 빈 폴더 삭제 확인 다이얼로그
         if (uiState.isCleanupDialogOpen && uiState.pendingCleanupArchiveId != null && uiState.pendingCleanupFolder != null) {
@@ -953,8 +965,13 @@ fun StackedArchiveBanner(
                             }
                         }
                         Spacer(modifier = Modifier.height(2.dp))
+                        val bannerSubtext = if (totalSavedBytes > 0) {
+                            "총 ${formatBytes(totalSavedBytes)} 절감 · 탭하여 아카이브 모아보기"
+                        } else {
+                            "탭하여 아카이브 모아보기"
+                        }
                         Text(
-                            text = "총 ${formatBytes(totalSavedBytes)} 절감 · 탭하여 아카이브 모아보기",
+                            text = bannerSubtext,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1023,8 +1040,13 @@ fun ArchiveListBottomSheet(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
+                        val sheetSubtext = if (totalSavedBytes > 0) {
+                            "총 ${formatBytes(totalSavedBytes)} 용량 절감 중"
+                        } else {
+                            "보관된 아카이브 목록"
+                        }
                         Text(
-                            text = "총 ${formatBytes(totalSavedBytes)} 용량 절감 중",
+                            text = sheetSubtext,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

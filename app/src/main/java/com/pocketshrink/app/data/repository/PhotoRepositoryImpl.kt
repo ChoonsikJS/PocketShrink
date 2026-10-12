@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -40,7 +41,8 @@ import javax.inject.Singleton
 class PhotoRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: AppDatabase,
-    private val mediaStoreScanner: MediaStoreScanner
+    private val mediaStoreScanner: MediaStoreScanner,
+    private val reconciliationEngine: com.pocketshrink.app.core.archive.ArchiveReconciliationEngine
 ) : PhotoRepository {
 
     private val repositoryScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -195,6 +197,19 @@ class PhotoRepositoryImpl @Inject constructor(
                 }
             }
 
+            // 🌟 MediaStore 동기화 완료 후 기존 아카이브 파일(Reconciliation) 자동 동기화
+            runCatching {
+                val searchDirs = listOfNotNull(
+                    File(Environment.getExternalStorageDirectory(), com.pocketshrink.app.core.archive.ArchiveConstants.ARCHIVE_DIRECTORY_NAME),
+                    File(Environment.getExternalStorageDirectory(), com.pocketshrink.app.core.archive.ArchiveConstants.ARCHIVE_LEGACY_BACKUP_DIR),
+                    File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "PocketShrink"),
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                ).filter { it.exists() && it.isDirectory }
+                reconciliationEngine.reconcile(searchDirs, database.archiveDao())
+            }
+
             syncedCount
         }.fold(
             onSuccess = { AppResult.Success(it) },
@@ -331,9 +346,11 @@ class PhotoRepositoryImpl @Inject constructor(
         return database.folderDao().getAllFoldersWithRealtimeCountFlow().map { list ->
             list.map { item ->
                 val base = item.folder.toDomain()
+                val count = if (item.realtimePhotoCount > 0) item.realtimePhotoCount else base.photoCount
+                val size = if (item.realtimePhotoCount > 0) item.realtimeTotalSize else base.totalSizeBytes
                 base.copy(
-                    photoCount = item.realtimePhotoCount,
-                    totalSizeBytes = if (item.realtimePhotoCount > 0) item.realtimeTotalSize else 0L,
+                    photoCount = count,
+                    totalSizeBytes = size,
                     coverPhotoUri = item.latestPhotoUri ?: base.coverPhotoUri
                 )
             }.distinctBy { "${it.name.lowercase().trim()}_${it.relativePath.lowercase().trim('/')}" }
@@ -341,16 +358,12 @@ class PhotoRepositoryImpl @Inject constructor(
     }
 
     override suspend fun syncMediaStore(): AppResult<Int> = withContext(Dispatchers.IO) {
-        // 동시 다발적 sync 호출 방어: 이미 다른 스레드/화면에서 sync 중이면 중복 실행 방지
-        if (!syncMutex.tryLock()) {
-            return@withContext AppResult.Success(0)
-        }
-        try {
+        syncMutex.withLock {
             _syncProgress.value = com.pocketshrink.app.domain.model.SyncProgress.Scanning("기기 내 사진 색인 중...")
             val scanResult = mediaStoreScanner.scanAllPhotos()
             if (scanResult is AppResult.Error) {
                 _syncProgress.value = com.pocketshrink.app.domain.model.SyncProgress.Idle
-                return@withContext scanResult
+                return@withLock scanResult
             }
 
             val photos = (scanResult as AppResult.Success).data
@@ -411,8 +424,6 @@ class PhotoRepositoryImpl @Inject constructor(
 
             _syncProgress.value = com.pocketshrink.app.domain.model.SyncProgress.Completed
             AppResult.Success(photos.size)
-        } finally {
-            syncMutex.unlock()
         }
     }
 
@@ -449,6 +460,7 @@ class PhotoRepositoryImpl @Inject constructor(
             photoIds.chunked(400).forEach { chunkIds ->
                 val entities = database.photoDao().getPhotosByIds(chunkIds)
                 val filesToScan = mutableListOf<String>()
+                val actuallyDeletedIds = mutableListOf<Long>()
 
                 entities.forEach { entity ->
                     var deletedPhysically = false
@@ -458,16 +470,22 @@ class PhotoRepositoryImpl @Inject constructor(
                         if (file.exists()) {
                             deletedPhysically = runCatching { file.delete() }.getOrDefault(false)
                         } else {
-                            deletedPhysically = true
+                            deletedPhysically = true // 이미 물리 파일이 존재하지 않음
                         }
                     }
 
                     // 2. MediaStore ContentResolver 레코드 삭제
+                    var deletedMediaStore = false
                     val uri = runCatching { Uri.parse(entity.uriString) }.getOrNull()
                     if (uri != null) {
-                        runCatching {
-                            contentResolver.delete(uri, null, null)
-                        }
+                        deletedMediaStore = runCatching {
+                            contentResolver.delete(uri, null, null) > 0
+                        }.getOrDefault(false)
+                    }
+
+                    // 물리 파일 또는 MediaStore에서 성공적으로 삭제된 경우에만 DB 삭제 대상으로 등록
+                    if (deletedPhysically || deletedMediaStore) {
+                        actuallyDeletedIds.add(entity.mediaStoreId)
                     }
 
                     // 3. MediaScanner 동기화 대상 수집
@@ -488,8 +506,10 @@ class PhotoRepositoryImpl @Inject constructor(
                     }
                 }
 
-                // 4. Room DB 레코드 안전 삭제
-                database.photoDao().deletePhotosByIds(chunkIds)
+                // 4. Room DB 레코드 안전 삭제 (실제 삭제 성공한 사진만 삭제하여 좀비 사진 방지)
+                if (actuallyDeletedIds.isNotEmpty()) {
+                    database.photoDao().deletePhotosByIds(actuallyDeletedIds)
+                }
             }
             Unit
         }.fold(
@@ -520,8 +540,8 @@ class PhotoRepositoryImpl @Inject constructor(
             val contentResolver = context.contentResolver
             val backedUpArchives = mutableListOf<String>()
 
-            // 1. 아카이브 자동 안전 백업 파이프라인 (/sdcard/pocketshrink/backup_archive/)
-            val backupDir = File(Environment.getExternalStorageDirectory(), "pocketshrink/backup_archive").apply {
+            // 1. 아카이브 자동 안전 백업 파이프라인 (표준: PocketShrink/Archives)
+            val backupDir = File(Environment.getExternalStorageDirectory(), com.pocketshrink.app.core.archive.ArchiveConstants.ARCHIVE_DIRECTORY_NAME).apply {
                 if (!exists()) mkdirs()
             }
             val folderArchives = database.archiveDao().getArchivesByBucket(bucketId)
@@ -540,35 +560,30 @@ class PhotoRepositoryImpl @Inject constructor(
                             zipFile.copyTo(destFile, overwrite = true)
                             zipFile.delete()
                         }
-                        backedUpArchives.add(zipFile.name)
+                        backedUpArchives.add(destFile.name)
 
-                        // Room DB 아카이브 정보 갱신
-                        val matchingEntity = database.archiveDao().findArchiveByFile(zipFile.name, zipFile.absolutePath)
-                            ?: folderArchives.firstOrNull { it.fileName == zipFile.name || it.absolutePath == zipFile.absolutePath }
-                        if (matchingEntity != null) {
-                            database.archiveDao().insertArchive(
-                                matchingEntity.copy(
-                                    bucketId = "backup_archive",
-                                    bucketName = "백업 보관소",
-                                    absolutePath = destFile.absolutePath
-                                )
+                        // Room DB 아카이브 정보 갱신: reconciliationEngine을 통한 실제 엔트리 및 통계 등록
+                        val parsed = reconciliationEngine.parseArchiveMetadata(destFile)
+                        if (parsed != null) {
+                            val (parsedEntity, parsedItems) = parsed
+                            val finalEntity = parsedEntity.copy(
+                                bucketId = "backup_archive",
+                                bucketName = "백업 보관소"
                             )
+                            database.archiveDao().insertArchive(finalEntity)
+                            database.archiveDao().insertArchiveItems(parsedItems)
                         } else {
-                            database.archiveDao().insertArchive(
-                                com.pocketshrink.app.data.local.entity.ArchiveEntity(
-                                    archiveId = java.util.UUID.randomUUID().toString(),
-                                    fileName = destFile.name,
-                                    absolutePath = destFile.absolutePath,
-                                    bucketId = "backup_archive",
-                                    bucketName = "백업 보관소",
-                                    originalTotalSizeBytes = destFile.length() * 2,
-                                    compressedSizeBytes = destFile.length(),
-                                    compressionRatio = 0.5f,
-                                    itemCount = 1,
-                                    crc32Checksum = 0L,
-                                    createdAtEpochMs = System.currentTimeMillis()
+                            val matchingEntity = database.archiveDao().findArchiveByFile(zipFile.name, zipFile.absolutePath)
+                                ?: folderArchives.firstOrNull { it.fileName == zipFile.name || it.absolutePath == zipFile.absolutePath }
+                            if (matchingEntity != null) {
+                                database.archiveDao().insertArchive(
+                                    matchingEntity.copy(
+                                        bucketId = "backup_archive",
+                                        bucketName = "백업 보관소",
+                                        absolutePath = destFile.absolutePath
+                                    )
                                 )
-                            )
+                            }
                         }
                     }
 
@@ -795,7 +810,12 @@ class PhotoRepositoryImpl @Inject constructor(
                 val remainingFiles = dir.listFiles()?.filter { !it.name.startsWith(".") } ?: emptyList()
                 if (remainingFiles.isEmpty()) {
                     dir.listFiles()?.forEach { it.delete() }
-                    dir.delete()
+                    val deleted = dir.delete()
+                    if (!deleted && dir.exists()) {
+                        throw IllegalStateException("폴더 삭제에 실패했습니다: ${dir.absolutePath}")
+                    }
+                } else {
+                    throw IllegalStateException("폴더 내에 아직 ${remainingFiles.size}개의 파일이 남아있어 삭제할 수 없습니다.")
                 }
             }
             database.folderDao().deleteFolderById(bucketId)

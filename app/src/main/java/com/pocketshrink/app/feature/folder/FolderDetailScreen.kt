@@ -347,13 +347,6 @@ fun FolderDetailScreen(
                     }
                 }
             }
-
-            // 🌟 하단 미니 플로팅 캡슐 바 (백그라운드 압축 진행 상태)
-            com.pocketshrink.app.feature.archive.ArchiveFloatingMiniBar(
-                state = archiveProgressState,
-                onExpand = { onEvent(FolderDetailUiEvent.ExpandArchiveProgress) },
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
         }
 
         // 5. 사진 삭제 확인 다이얼로그
@@ -430,12 +423,6 @@ fun FolderDetailScreen(
                 onDismissRequest = { viewingPhotoIndex = null }
             )
         }
-
-        // 🌟 실시간 ZIP 압축 진행 다이얼로그 (백그라운드 전환 지원)
-        com.pocketshrink.app.feature.archive.ArchiveProgressDialog(
-            state = archiveProgressState,
-            onMinimize = { onEvent(FolderDetailUiEvent.MinimizeArchiveProgress) }
-        )
 
         // 🌟 폴더 전수 압축 시 팟샤 보관함 이동 & 빈 폴더 삭제 확인 다이얼로그
         if (uiState.isCleanupDialogOpen && uiState.pendingCleanupArchiveId != null) {

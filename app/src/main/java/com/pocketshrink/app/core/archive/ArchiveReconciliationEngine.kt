@@ -39,23 +39,28 @@ class ArchiveReconciliationEngine @Inject constructor() {
                 return true
             }
 
-            // 2. 차선: 전용 디렉토리 또는 명명 규칙 검사
-            val isInDedicatedDir = file.absolutePath.replace('\\', '/').contains(ArchiveConstants.ARCHIVE_DIRECTORY_NAME, ignoreCase = true) ||
-                file.absolutePath.replace('\\', '/').contains(ArchiveConstants.ARCHIVE_LEGACY_BACKUP_DIR, ignoreCase = true)
-            val matchesNamingPattern = ArchiveConstants.ARCHIVE_NAME_REGEX.matches(file.name)
-
-            if (!isInDedicatedDir && !matchesNamingPattern) {
-                return false
-            }
-
-            // 3. 내용 검사: 내부 엔트리 중 이미지 확장자 포함 여부 확인
+            // 2. 내용 검사: 내부 엔트리 중 이미지 확장자 포함 여부 확인
             val headers = zipFile.fileHeaders.filterNot { it.isDirectory }
             if (headers.isEmpty()) return false
 
-            headers.any { header ->
+            val hasImages = headers.any { header ->
                 val ext = header.fileName.substringAfterLast('.', "").lowercase()
                 ext in ArchiveConstants.IMAGE_EXTENSIONS
             }
+            if (!hasImages) return false
+
+            // 3. 전용 디렉토리, 명명 규칙, 또는 미디어 저장소 내 이미지 ZIP인 경우 인정
+            val normalizedPath = file.absolutePath.replace('\\', '/')
+            val isInDedicatedDir = normalizedPath.contains(ArchiveConstants.ARCHIVE_DIRECTORY_NAME, ignoreCase = true) ||
+                normalizedPath.contains(ArchiveConstants.ARCHIVE_LEGACY_BACKUP_DIR, ignoreCase = true) ||
+                normalizedPath.contains("PocketShrink", ignoreCase = true)
+            val matchesNamingPattern = ArchiveConstants.ARCHIVE_NAME_REGEX.matches(file.name) ||
+                file.name.contains("archive", ignoreCase = true)
+            val isInMediaDir = normalizedPath.contains("/Pictures", ignoreCase = true) ||
+                normalizedPath.contains("/DCIM", ignoreCase = true) ||
+                normalizedPath.contains("/Download", ignoreCase = true)
+
+            isInDedicatedDir || matchesNamingPattern || isInMediaDir
         }.getOrDefault(false)
     }
 
@@ -75,6 +80,18 @@ class ArchiveReconciliationEngine @Inject constructor() {
 
             var bucketName = "보관소"
             var bucketId = "restored_archive"
+
+            // 부모 디렉토리명 기본 적용 (예: Pictures/제주도/foo.zip -> bucketName: "제주도")
+            val parentFile = file.parentFile
+            val parentName = parentFile?.name
+            if (parentName != null &&
+                !parentName.equals("Archives", ignoreCase = true) &&
+                !parentName.equals("backup_archive", ignoreCase = true) &&
+                !parentName.equals("PocketShrink", ignoreCase = true)
+            ) {
+                bucketName = parentName
+                bucketId = "media_" + Math.abs(parentFile.absolutePath.hashCode()).toString()
+            }
 
             // ZIP 코멘트 파싱 시도 (예: "PocketShrink:v1|bucketName=Jeju|bucketId=123")
             val comment = zipFile.comment
@@ -164,23 +181,26 @@ class ArchiveReconciliationEngine @Inject constructor() {
         val existingEntities = archiveDao.getAllArchivesSync()
         val existingPathMap = existingEntities.associateBy { it.absolutePath }
 
-        // 1. 디스크 검색 (최대 depth 2단계로 제한하여 I/O 부하 방지)
+        // 1. 디스크 검색 (최대 depth 4단계까지 허용하여 다양한 하위 앨범 폴더 내 ZIP 감지, canonicalPath 중복 제거)
         val discoveredFiles = searchDirectories.flatMap { dir ->
             if (dir.exists() && dir.isDirectory) {
-                dir.walkTopDown().maxDepth(2).filter {
+                dir.walkTopDown().maxDepth(4).filter {
                     it.isFile && it.name.endsWith(ArchiveConstants.ARCHIVE_EXTENSION, ignoreCase = true)
                 }.toList()
             } else {
                 emptyList()
             }
-        }
+        }.distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
 
         val validPocketShrinkArchives = discoveredFiles.filter { isPocketShrinkArchive(it) }
 
-        // 2. 신규 복원: 디스크에는 있으나 DB에 없는 아카이브 추가
+        // 2. 신규 복원: 디스크에는 있으나 DB에 없는 아카이브 추가 (세션 내 중복 방어 Set)
+        val processedPaths = existingEntities.map { runCatching { File(it.absolutePath).canonicalPath }.getOrDefault(it.absolutePath) }.toMutableSet()
         var restoredCount = 0
         for (file in validPocketShrinkArchives) {
-            if (file.absolutePath !in existingPathMap) {
+            val canon = runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
+            if (canon !in processedPaths && file.absolutePath !in existingPathMap) {
+                processedPaths.add(canon)
                 val metadata = parseArchiveMetadata(file)
                 if (metadata != null) {
                     val (entity, items) = metadata

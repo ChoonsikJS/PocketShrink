@@ -70,7 +70,8 @@ class FolderDetailViewModel @Inject constructor(
     private val photoRepository: PhotoRepository,
     private val archiveRepository: ArchiveRepository,
     private val clipboardHelper: com.pocketshrink.app.core.util.ClipboardHelper,
-    val archiveProgressManager: com.pocketshrink.app.core.archive.ArchiveProgressManager
+    val archiveProgressManager: com.pocketshrink.app.core.archive.ArchiveProgressManager,
+    @com.pocketshrink.app.di.ApplicationScope private val appScope: kotlinx.coroutines.CoroutineScope
 ) : BaseViewModel<FolderDetailUiState, FolderDetailUiEvent, FolderDetailUiSideEffect>(
     initialState = run {
         val rawBucketId = savedStateHandle.get<String>("bucketId") ?: ""
@@ -113,10 +114,13 @@ class FolderDetailViewModel @Inject constructor(
             }
         }
 
-        // 백그라운드에서 해당 폴더의 물리 사진 파일 및 DB 색인 자동 동기화
+        // 백그라운드에서 해당 폴더의 물리 사진 파일, 기존 ZIP 아카이브 및 DB 색인 자동 동기화
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 photoRepository.syncFolderPhotos(bucketId, folderName)
+            }
+            runCatching {
+                archiveRepository.syncArchives()
             }
         }
     }
@@ -185,7 +189,7 @@ class FolderDetailViewModel @Inject constructor(
                         isSelectionModeActive = false
                     )
                 }
-                viewModelScope.launch {
+                appScope.launch {
                     val isSmart = event.preset == com.pocketshrink.app.feature.archive.CompressionPreset.SMART_LIGHTWEIGHT
                     val level = if (isSmart) 9 else 5
                     val result = if (event.mergeArchiveId != null) {
@@ -207,12 +211,16 @@ class FolderDetailViewModel @Inject constructor(
                     }
                     when (result) {
                         is com.pocketshrink.app.core.common.result.AppResult.Success -> {
+                            var deletionSucceeded = true
                             if (event.deleteOriginal) {
-                                photoRepository.confirmDeletion(selected.map { it.id })
+                                val deleteResult = photoRepository.confirmDeletion(selected.map { it.id })
+                                if (deleteResult !is com.pocketshrink.app.core.common.result.AppResult.Success) {
+                                    deletionSucceeded = false
+                                }
                             }
                             val msg = if (event.mergeArchiveId != null) "기존 아카이브에 병합 완료" else "ZIP 아카이브 생성 완료"
                             emitSideEffect(FolderDetailUiSideEffect.ShowToast(msg))
-                            if (event.deleteOriginal && isAllPhotosInFolder && event.mergeArchiveId == null) {
+                            if (event.deleteOriginal && deletionSucceeded && isAllPhotosInFolder && event.mergeArchiveId == null) {
                                 setState {
                                     copy(
                                         isCleanupDialogOpen = true,

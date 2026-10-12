@@ -99,6 +99,7 @@ sealed interface CleanupHubUiSideEffect : UiSideEffect {
 @HiltViewModel
 class CleanupHubViewModel @Inject constructor(
     private val photoRepository: PhotoRepository,
+    private val archiveRepository: com.pocketshrink.app.domain.repository.ArchiveRepository,
     private val clipboardHelper: com.pocketshrink.app.core.util.ClipboardHelper,
     private val settingsRepository: com.pocketshrink.app.domain.repository.SettingsRepository
 ) : BaseViewModel<CleanupHubUiState, CleanupHubUiEvent, CleanupHubUiSideEffect>(
@@ -166,11 +167,13 @@ class CleanupHubViewModel @Inject constructor(
 
                 // 2. 월별 그룹화 (dateTakenEpochMs 기준 yyyy-MM) - O(1) 캐시 캘린더 연산으로 GC Churn 및 CPU 낭비 제거
                 val calendar = java.util.Calendar.getInstance()
+                val tz = calendar.timeZone
                 val dayToMonthKey = mutableMapOf<Long, String>()
 
                 val monthly = visibleActivePhotos
                     .groupBy { photo ->
-                        val dayKey = photo.dateTakenEpochMs / 86_400_000L
+                        val localEpoch = photo.dateTakenEpochMs + tz.getOffset(photo.dateTakenEpochMs)
+                        val dayKey = localEpoch / 86_400_000L
                         dayToMonthKey.getOrPut(dayKey) {
                             calendar.timeInMillis = photo.dateTakenEpochMs
                             val y = calendar.get(java.util.Calendar.YEAR)
@@ -270,9 +273,18 @@ class CleanupHubViewModel @Inject constructor(
             }
 
             is CleanupHubUiEvent.Refresh -> {
+                if (uiState.value.isRefreshing) return
                 viewModelScope.launch {
                     setState { copy(isRefreshing = true) }
-                    val result = runCatching { photoRepository.syncMediaStore() }
+                    val startTime = System.currentTimeMillis()
+                    val result = runCatching {
+                        photoRepository.syncMediaStore()
+                        archiveRepository.syncArchives()
+                    }
+                    val elapsed = System.currentTimeMillis() - startTime
+                    if (elapsed < 400L) {
+                        kotlinx.coroutines.delay(400L - elapsed)
+                    }
                     setState { copy(isRefreshing = false) }
                     if (result.isSuccess) {
                         emitSideEffect(CleanupHubUiSideEffect.ShowToast("사진 목록이 갱신되었습니다."))

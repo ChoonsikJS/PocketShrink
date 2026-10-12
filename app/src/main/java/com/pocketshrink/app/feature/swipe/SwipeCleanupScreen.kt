@@ -191,6 +191,7 @@ fun SwipeCleanupScreen(
             // 1. 메인 카드 스택 덱
             SwipeCardDeck(
                 photos = uiState.photos,
+                isFolderAssignSheetOpen = uiState.isFolderAssignSheetOpen,
                 onSwipeLeft = { photo -> onEvent(SwipeUiEvent.SwipeLeft(photo)) },
                 onSwipeRight = { photo -> onEvent(SwipeUiEvent.SwipeRight(photo)) },
                 onSwipeUp = { photo -> onEvent(SwipeUiEvent.SwipeUp(photo)) },

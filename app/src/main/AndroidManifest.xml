@@ -57,6 +57,12 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- 백그라운드 아카이브 압축 무중단 서비스 -->
+        <service
+            android:name=".core.archive.ArchiveCompressionService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
     </application>
 
 </manifest>

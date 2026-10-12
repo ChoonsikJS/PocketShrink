@@ -75,9 +75,9 @@ class ArchiveRepositoryImpl @Inject constructor(
         isSmartCompression: Boolean,
         customArchiveName: String?,
         onProgress: (percentage: Float, currentFile: String) -> Unit
-    ): AppResult<Archive> {
+    ): AppResult<Archive> = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
         if (targetPhotos.isEmpty()) {
-            return AppResult.Error(AppException.FileNotFound("선택된 사진이 없습니다."))
+            return@withContext AppResult.Error(AppException.FileNotFound("선택된 사진이 없습니다."))
         }
 
         val firstPhoto = targetPhotos.first()
@@ -121,44 +121,58 @@ class ArchiveRepositoryImpl @Inject constructor(
         var completedResult: ZipProgress.Completed? = null
         var failedResult: ZipProgress.Failed? = null
 
+        // 🚀 포그라운드 서비스 기동 (홈 화면 이동/화면 꺼짐 시에도 백그라운드 100% 무중단 보장)
+        runCatching {
+            com.pocketshrink.app.core.archive.ArchiveCompressionService.start(
+                context = context,
+                folderName = firstPhoto.bucketName,
+                totalCount = targetPhotos.size
+            )
+        }
         archiveProgressManager.startCompression(firstPhoto.bucketName, targetPhotos.size)
 
-        zipEngine.compress(
-            outputDirectoryPath = outputDir,
-            archiveName = archiveName,
-            itemsToCompress = zipTargets,
-            compressionLevel = cLevel,
-            isSmartCompression = isSmartCompression
-        ).collect { progress ->
-            when (progress) {
-                is ZipProgress.Processing -> {
-                    onProgress(progress.percentage, progress.currentFileName)
-                    val count = (progress.percentage * targetPhotos.size).toInt().coerceIn(0, targetPhotos.size)
-                    archiveProgressManager.updateProgress(
-                        current = count,
-                        total = targetPhotos.size,
-                        fileName = progress.currentFileName,
-                        percentage = progress.percentage
-                    )
+        try {
+            zipEngine.compress(
+                outputDirectoryPath = outputDir,
+                archiveName = archiveName,
+                itemsToCompress = zipTargets,
+                compressionLevel = cLevel,
+                isSmartCompression = isSmartCompression
+            ).collect { progress ->
+                when (progress) {
+                    is ZipProgress.Processing -> {
+                        onProgress(progress.percentage, progress.currentFileName)
+                        val count = (progress.percentage * targetPhotos.size).toInt().coerceIn(0, targetPhotos.size)
+                        archiveProgressManager.updateProgress(
+                            current = count,
+                            total = targetPhotos.size,
+                            fileName = progress.currentFileName,
+                            percentage = progress.percentage
+                        )
+                    }
+                    is ZipProgress.Completed -> {
+                        completedResult = progress
+                    }
+                    is ZipProgress.Failed -> {
+                        failedResult = progress
+                    }
+                    else -> Unit
                 }
-                is ZipProgress.Completed -> {
-                    completedResult = progress
-                }
-                is ZipProgress.Failed -> {
-                    failedResult = progress
-                }
-                else -> Unit
+            }
+        } finally {
+            runCatching {
+                com.pocketshrink.app.core.archive.ArchiveCompressionService.stop(context)
             }
         }
 
         if (failedResult != null) {
-            archiveProgressManager.reset()
-            return AppResult.Error(AppException.GeneralException(failedResult!!.cause))
+            archiveProgressManager.showFailed(archiveName, failedResult!!.cause.message ?: "압축 실패")
+            return@withContext AppResult.Error(AppException.GeneralException(failedResult!!.cause))
         }
 
         val comp = completedResult ?: run {
             archiveProgressManager.reset()
-            return AppResult.Error(
+            return@withContext AppResult.Error(
                 AppException.ZipIntegrityFailed(archiveName, 0L, 0L)
             )
         }
@@ -212,7 +226,7 @@ class ArchiveRepositoryImpl @Inject constructor(
         val savedBytes = (comp.originalTotalBytes - comp.archiveSizeBytes).coerceAtLeast(0L)
         archiveProgressManager.finishCompression(archiveEntity.fileName, savedBytes)
 
-        return AppResult.Success(archiveEntity.toDomain())
+        AppResult.Success(archiveEntity.toDomain())
     }
 
     override suspend fun mergePhotosToArchive(
@@ -221,17 +235,17 @@ class ArchiveRepositoryImpl @Inject constructor(
         compressionLevel: Int,
         isSmartCompression: Boolean,
         onProgress: (percentage: Float, currentFile: String) -> Unit
-    ): AppResult<Archive> {
+    ): AppResult<Archive> = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
         if (targetPhotos.isEmpty()) {
-            return AppResult.Error(AppException.FileNotFound("선택된 사진이 없습니다."))
+            return@withContext AppResult.Error(AppException.FileNotFound("선택된 사진이 없습니다."))
         }
 
         val existingArchiveEntity = database.archiveDao().getArchiveById(archiveId)
-            ?: return AppResult.Error(AppException.FileNotFound("아카이브 정보를 찾을 수 없습니다: $archiveId"))
+            ?: return@withContext AppResult.Error(AppException.FileNotFound("아카이브 정보를 찾을 수 없습니다: $archiveId"))
 
         val targetFile = File(existingArchiveEntity.absolutePath)
         if (!targetFile.exists()) {
-            return AppResult.Error(AppException.FileNotFound("디스크에 아카이브 파일이 존재하지 않습니다: ${existingArchiveEntity.absolutePath}"))
+            return@withContext AppResult.Error(AppException.FileNotFound("디스크에 아카이브 파일이 존재하지 않습니다: ${existingArchiveEntity.absolutePath}"))
         }
 
         val zipTargets = targetPhotos.map { photo ->
@@ -254,43 +268,57 @@ class ArchiveRepositoryImpl @Inject constructor(
         var completedResult: ZipProgress.Completed? = null
         var failedResult: ZipProgress.Failed? = null
 
+        // 🚀 포그라운드 서비스 기동 (홈 화면 이동/화면 꺼짐 시에도 백그라운드 100% 무중단 보장)
+        runCatching {
+            com.pocketshrink.app.core.archive.ArchiveCompressionService.start(
+                context = context,
+                folderName = existingArchiveEntity.bucketName,
+                totalCount = targetPhotos.size
+            )
+        }
         archiveProgressManager.startCompression(existingArchiveEntity.bucketName, targetPhotos.size)
 
-        zipEngine.merge(
-            archiveFilePath = existingArchiveEntity.absolutePath,
-            itemsToCompress = zipTargets,
-            compressionLevel = cLevel,
-            isSmartCompression = isSmartCompression
-        ).collect { progress ->
-            when (progress) {
-                is ZipProgress.Processing -> {
-                    onProgress(progress.percentage, progress.currentFileName)
-                    val count = (progress.percentage * targetPhotos.size).toInt().coerceIn(0, targetPhotos.size)
-                    archiveProgressManager.updateProgress(
-                        current = count,
-                        total = targetPhotos.size,
-                        fileName = progress.currentFileName,
-                        percentage = progress.percentage
-                    )
+        try {
+            zipEngine.merge(
+                archiveFilePath = existingArchiveEntity.absolutePath,
+                itemsToCompress = zipTargets,
+                compressionLevel = cLevel,
+                isSmartCompression = isSmartCompression
+            ).collect { progress ->
+                when (progress) {
+                    is ZipProgress.Processing -> {
+                        onProgress(progress.percentage, progress.currentFileName)
+                        val count = (progress.percentage * targetPhotos.size).toInt().coerceIn(0, targetPhotos.size)
+                        archiveProgressManager.updateProgress(
+                            current = count,
+                            total = targetPhotos.size,
+                            fileName = progress.currentFileName,
+                            percentage = progress.percentage
+                        )
+                    }
+                    is ZipProgress.Completed -> {
+                        completedResult = progress
+                    }
+                    is ZipProgress.Failed -> {
+                        failedResult = progress
+                    }
+                    else -> Unit
                 }
-                is ZipProgress.Completed -> {
-                    completedResult = progress
-                }
-                is ZipProgress.Failed -> {
-                    failedResult = progress
-                }
-                else -> Unit
+            }
+        } finally {
+            runCatching {
+                com.pocketshrink.app.core.archive.ArchiveCompressionService.stop(context)
             }
         }
 
         if (failedResult != null) {
-            archiveProgressManager.reset()
-            return AppResult.Error(AppException.GeneralException(failedResult!!.cause))
+            archiveProgressManager.showFailed(existingArchiveEntity.fileName, failedResult!!.cause.message ?: "추가 압축 실패")
+            return@withContext AppResult.Error(AppException.GeneralException(failedResult!!.cause))
         }
 
         val comp = completedResult ?: run {
             archiveProgressManager.reset()
-            return AppResult.Error(
+            return@withContext AppResult.Error(
                 AppException.ZipIntegrityFailed(existingArchiveEntity.fileName, 0L, 0L)
             )
         }
@@ -334,7 +362,7 @@ class ArchiveRepositoryImpl @Inject constructor(
         val savedBytes = (updatedArchiveEntity.originalTotalSizeBytes - updatedArchiveEntity.compressedSizeBytes).coerceAtLeast(0L)
         archiveProgressManager.finishCompression(updatedArchiveEntity.fileName, savedBytes)
 
-        return AppResult.Success(updatedArchiveEntity.toDomain())
+        AppResult.Success(updatedArchiveEntity.toDomain())
     }
 
     override suspend fun restoreArchivePhotos(
@@ -343,13 +371,13 @@ class ArchiveRepositoryImpl @Inject constructor(
         targetBucketName: String
     ): AppResult<List<Uri>> {
         val dbArchive = database.archiveDao().getArchiveById(archiveId)
-        val backupDir = File(Environment.getExternalStorageDirectory(), "pocketshrink/backup_archive")
+        val candidatePath = dbArchive?.absolutePath ?: ""
+        val resolvedPath = if (candidatePath.isNotBlank()) resolveArchiveFilePath(candidatePath) else ""
 
         val actualFilePath = when {
-            dbArchive != null && File(dbArchive.absolutePath).exists() -> dbArchive.absolutePath
-            dbArchive != null && File(backupDir, dbArchive.fileName).exists() -> File(backupDir, dbArchive.fileName).absolutePath
-            File(backupDir, archiveId).exists() -> File(backupDir, archiveId).absolutePath
-            else -> dbArchive?.absolutePath ?: ""
+            resolvedPath.isNotBlank() && File(resolvedPath).exists() -> resolvedPath
+            dbArchive != null -> resolveArchiveFilePath(dbArchive.fileName)
+            else -> resolveArchiveFilePath(archiveId)
         }
 
         if (actualFilePath.isBlank() || !File(actualFilePath).exists()) {
@@ -383,8 +411,10 @@ class ArchiveRepositoryImpl @Inject constructor(
         if (restoredUris.isNotEmpty()) {
             if (dbArchive != null) {
                 if (entryNames.isEmpty()) {
+                    database.photoDao().unmarkArchivedByArchiveId(archiveId)
                     database.archiveDao().deleteItemsByArchiveId(archiveId)
                 } else {
+                    database.photoDao().unmarkArchivedByFileNames(archiveId, entryNames)
                     database.archiveDao().deleteItemsByEntryNames(archiveId, entryNames)
                 }
                 val remainingCount = database.archiveDao().getItemCountForArchive(archiveId)
@@ -404,6 +434,11 @@ class ArchiveRepositoryImpl @Inject constructor(
                     MediaScannerConnection.scanFile(context, arrayOf(archiveFile.absolutePath), null, null)
                 }
             } else {
+                if (entryNames.isEmpty()) {
+                    database.photoDao().unmarkArchivedByArchiveId(archiveId)
+                } else {
+                    database.photoDao().unmarkArchivedByFileNames(archiveId, entryNames)
+                }
                 if (entryNames.isEmpty() || !archiveFile.exists() || archiveFile.length() == 0L) {
                     if (archiveFile.exists()) archiveFile.delete()
                     MediaScannerConnection.scanFile(context, arrayOf(archiveFile.absolutePath), null, null)
@@ -464,6 +499,8 @@ class ArchiveRepositoryImpl @Inject constructor(
         val file = File(archive.absolutePath)
         if (file.exists()) file.delete()
         thumbnailCache.evictAll()
+        database.archiveDao().deleteItemsByArchiveId(archiveId)
+        database.photoDao().unmarkArchivedByArchiveId(archiveId)
         database.archiveDao().deleteArchive(archive)
         return AppResult.Success(Unit)
     }
@@ -526,11 +563,14 @@ class ArchiveRepositoryImpl @Inject constructor(
                 )
             }
 
-            val searchDirs = listOf(
+            val searchDirs = listOfNotNull(
                 File(Environment.getExternalStorageDirectory(), com.pocketshrink.app.core.archive.ArchiveConstants.ARCHIVE_DIRECTORY_NAME),
                 File(Environment.getExternalStorageDirectory(), com.pocketshrink.app.core.archive.ArchiveConstants.ARCHIVE_LEGACY_BACKUP_DIR),
-                File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "PocketShrink")
-            )
+                File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "PocketShrink"),
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            ).filter { it.exists() && it.isDirectory }
 
             val result = reconciliationEngine.reconcile(searchDirs, database.archiveDao())
             AppResult.Success(result)

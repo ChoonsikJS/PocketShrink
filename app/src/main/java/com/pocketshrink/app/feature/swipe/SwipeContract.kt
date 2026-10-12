@@ -15,6 +15,8 @@ data class UndoRecord(
     val photo: Photo,
     val actionType: UndoActionType,
     val message: String,
+    val oldBucketId: String? = null,
+    val oldBucketName: String? = null,
     val timestamp: Long = System.currentTimeMillis()
 )
 

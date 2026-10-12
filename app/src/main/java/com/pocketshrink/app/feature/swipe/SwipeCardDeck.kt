@@ -88,6 +88,7 @@ import kotlin.math.roundToInt
 @Composable
 fun SwipeCardDeck(
     photos: List<Photo>,
+    isFolderAssignSheetOpen: Boolean = false,
     onSwipeLeft: (Photo) -> Unit,   // Delete (휴지통)
     onSwipeRight: (Photo) -> Unit,  // Keep (보관 유지)
     onSwipeUp: (Photo) -> Unit,     // Move to Folder (폴더 지정)
@@ -144,6 +145,35 @@ fun SwipeCardDeck(
 
             // 임계치 도달 여부 햅틱 트리거 상태 기억
             var hasPassedThreshold by remember(topPhoto.id) { mutableStateOf(false) }
+
+            // 폴더 지정 시트 취소 시 화면 밖으로 날아간 최상단 카드 원위치 복원 (제스처 프리징 방지: SWIPE-01)
+            LaunchedEffect(isFolderAssignSheetOpen) {
+                if (!isFolderAssignSheetOpen && (offsetY.value != 0f || offsetX.value != 0f)) {
+                    hasPassedThreshold = false
+                    dragDeltaX = 0f
+                    dragDeltaY = 0f
+                    kotlinx.coroutines.joinAll(
+                        coroutineScope.launch {
+                            offsetX.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
+                        },
+                        coroutineScope.launch {
+                            offsetY.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
+                        }
+                    )
+                }
+            }
 
             // 카드 실제 픽셀 크기 (원본 12MP 풀해상도 디코딩 방지 → 디코딩 시간/GC 급감, 0px 방어)
             val cardWidthPx = with(density) { cardWidth.roundToPx() }.coerceAtLeast(1)

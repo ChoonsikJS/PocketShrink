@@ -47,6 +47,7 @@ fun ZipArchiveBar(
     onClick: (Archive) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val hasMeaningfulSavings = archive.compressionRatio >= 0.01f && archive.savedBytes > 0
     val progressFraction = remember(archive.compressionRatio) {
         archive.compressionRatio.coerceIn(0f, 1f)
     }
@@ -76,7 +77,7 @@ fun ZipArchiveBar(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            // 1. 상단 라인: 📦 파일명 + 절감률 뱃지
+            // 1. 상단 라인: 📦 파일명 + 절감률 뱃지 (유의미한 절감 시에만 뱃지 노출)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -92,42 +93,46 @@ fun ZipArchiveBar(
                     modifier = Modifier.weight(1f, fill = false)
                 )
 
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = CleanMint.copy(alpha = 0.15f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, CleanMint.copy(alpha = 0.4f)),
-                    modifier = Modifier.padding(start = 8.dp)
-                ) {
-                    Text(
-                        text = "${archive.formattedRatioPercentage} 절감",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = CleanMint,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
+                if (hasMeaningfulSavings) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = CleanMint.copy(alpha = 0.15f),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, CleanMint.copy(alpha = 0.4f)),
+                        modifier = Modifier.padding(start = 8.dp)
+                    ) {
+                        Text(
+                            text = "${archive.formattedRatioPercentage} 절감",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = CleanMint,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // 2. 중간 라인: 수평 그라디언트 절감 게이지 바
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(5.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-            ) {
+            // 2. 중간 라인: 수평 그라디언트 절감 게이지 바 (유의미한 절감 시에만 노출)
+            if (hasMeaningfulSavings) {
+                Spacer(modifier = Modifier.height(10.dp))
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(progressFraction)
-                        .fillMaxHeight()
+                        .fillMaxWidth()
+                        .height(5.dp)
                         .clip(RoundedCornerShape(3.dp))
-                        .background(gradientBrush)
-                )
+                        .background(MaterialTheme.colorScheme.surface)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progressFraction)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(gradientBrush)
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            } else {
+                Spacer(modifier = Modifier.height(8.dp))
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
 
             // 3. 하단 라인: 보관 장수 + 압축/원본 용량
             Row(
@@ -141,8 +146,14 @@ fun ZipArchiveBar(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
+                val sizeText = if (hasMeaningfulSavings) {
+                    "${formatBarSize(archive.compressedSizeBytes)} (원본 ${formatBarSize(archive.originalTotalSizeBytes)})"
+                } else {
+                    formatBarSize(archive.compressedSizeBytes)
+                }
+
                 Text(
-                    text = "${formatBarSize(archive.compressedSizeBytes)} (원본 ${formatBarSize(archive.originalTotalSizeBytes)})",
+                    text = sizeText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -6,13 +6,18 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
+import com.pocketshrink.app.core.archive.ArchiveProgressManager
+import com.pocketshrink.app.feature.archive.ArchiveFloatingMiniBar
+import com.pocketshrink.app.feature.archive.ArchiveProgressDialog
 import com.pocketshrink.app.feature.archive.ArchiveListScreen
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CleaningServices
@@ -188,9 +193,13 @@ fun NavHostController.safePopBackStack() {
 @Composable
 fun PocketShrinkNavHost(
     modifier: Modifier = Modifier,
+    archiveProgressManager: ArchiveProgressManager? = null,
     navController: NavHostController = rememberNavController(),
     startDestination: String = Screen.CleanupHub.route
 ) {
+    val archiveProgressState by archiveProgressManager?.progressState?.collectAsStateWithLifecycle()
+        ?: androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.pocketshrink.app.core.archive.ArchiveProgressState()) }
+
     val context = LocalContext.current
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -287,12 +296,15 @@ fun PocketShrinkNavHost(
             containerColor = MaterialTheme.colorScheme.background,
             modifier = Modifier.weight(1f)
         ) { innerPadding ->
-            NavHost(
-                navController = navController,
-                startDestination = startDestination,
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding)
+            ) {
+                NavHost(
+                    navController = navController,
+                    startDestination = startDestination,
+                    modifier = Modifier.fillMaxSize(),
                 enterTransition = {
                     fadeIn(animationSpec = tween(220))
                 },
@@ -643,6 +655,26 @@ fun PocketShrinkNavHost(
                 )
             }
         }
+
+        // 🌟 전역 ZIP 압축 하단 플로팅 미니바 (어느 화면에서나 백그라운드 진행률 표시 및 탭 복원)
+        if (archiveProgressManager != null) {
+            ArchiveFloatingMiniBar(
+                state = archiveProgressState,
+                onExpand = { archiveProgressManager.setMinimized(false) },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 8.dp)
+            )
+        }
     }
+
+    // 🌟 전역 ZIP 압축 진행 모달 다이얼로그 (화면 중앙 팝업)
+    if (archiveProgressManager != null) {
+        ArchiveProgressDialog(
+            state = archiveProgressState,
+            onMinimize = { archiveProgressManager.setMinimized(true) }
+        )
+    }
+}
     }
 }

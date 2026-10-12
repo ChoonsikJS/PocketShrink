@@ -239,22 +239,23 @@ fun FullScreenPhotoViewerDialog(
                                             },
                                             onDragEnd = {
                                                 val totalY = dismissOffsetY.value + dragDismissDeltaY
-                                                dragDismissDeltaY = 0f
                                                 if (totalY > 250f) {
+                                                    dragDismissDeltaY = 0f
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                     onDismissRequest()
                                                 } else {
                                                     coroutineScope.launch {
                                                         dismissOffsetY.snapTo(totalY)
+                                                        dragDismissDeltaY = 0f
                                                         dismissOffsetY.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
                                                     }
                                                 }
                                             },
                                             onDragCancel = {
                                                 val totalY = dismissOffsetY.value + dragDismissDeltaY
-                                                dragDismissDeltaY = 0f
                                                 coroutineScope.launch {
                                                     dismissOffsetY.snapTo(totalY)
+                                                    dragDismissDeltaY = 0f
                                                     dismissOffsetY.animateTo(0f)
                                                 }
                                             }
@@ -268,6 +269,8 @@ fun FullScreenPhotoViewerDialog(
                             val fullRequest = remember(photo.uri) {
                                 coil.request.ImageRequest.Builder(context)
                                     .data(photo.uri)
+                                    .size(2048, 2048)
+                                    .precision(coil.size.Precision.INEXACT)
                                     .allowHardware(true)
                                     .crossfade(false)
                                     .build()
@@ -686,13 +689,14 @@ fun FullScreenPhotoViewerDialog(
                                     },
                                     onDragEnd = {
                                         val totalY = singleDismissOffsetY.value + singleDragDismissDeltaY
-                                        singleDragDismissDeltaY = 0f
                                         if (totalY > 250f) {
+                                            singleDragDismissDeltaY = 0f
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             onDismissRequest()
                                         } else {
                                             coroutineScope.launch {
                                                 singleDismissOffsetY.snapTo(totalY)
+                                                singleDragDismissDeltaY = 0f
                                                 singleDismissOffsetY.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
                                             }
                                         }
@@ -734,6 +738,8 @@ fun FullScreenPhotoViewerDialog(
                         val singleRequest = remember(imageUri) {
                             coil.request.ImageRequest.Builder(context)
                                 .data(imageUri)
+                                .size(2048, 2048)
+                                .precision(coil.size.Precision.INEXACT)
                                 .allowHardware(true)
                                 .crossfade(false)
                                 .build()

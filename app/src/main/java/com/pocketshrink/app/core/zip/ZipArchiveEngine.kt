@@ -324,7 +324,17 @@ class ZipArchiveEngineImpl @Inject constructor(
 
         if (tmpArchiveFile.exists()) tmpArchiveFile.delete()
 
-        // 1. 기존 아카이브를 임시 파일로 복사하여 무결성 유지 (트랜잭션 롤백 보장)
+        // 1. 기존 아카이브를 임시 파일로 복사 전 디스크 가용 용량 사전 검증
+        val requiredBytes = (targetFile.length() * 1.1 + totalBytes * 0.3).toLong()
+        val availableBytes = parentDir.freeSpace
+        if (availableBytes < requiredBytes) {
+            throw AppException.InsufficientStorageSpace(
+                requiredBytes = requiredBytes,
+                availableBytes = availableBytes
+            )
+        }
+
+        // 2. 임시 파일로 복사하여 무결성 유지 (트랜잭션 롤백 보장)
         targetFile.copyTo(tmpArchiveFile, overwrite = true)
 
         val startTime = System.currentTimeMillis()
@@ -493,12 +503,13 @@ class ZipArchiveEngineImpl @Inject constructor(
             val header = zipFile.getFileHeader(entryName)
                 ?: throw AppException.FileNotFound("Entry '$entryName' in '$archivePath'")
 
-            val bytes = zipFile.getInputStream(header).use { it.readBytes() }
-
+            val rawStream = zipFile.getInputStream(header)
+            val bufferedStream = java.io.BufferedInputStream(rawStream, 64 * 1024)
+            bufferedStream.mark(64 * 1024)
             val options = android.graphics.BitmapFactory.Options().apply {
                 inJustDecodeBounds = true
             }
-            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            android.graphics.BitmapFactory.decodeStream(bufferedStream, null, options)
 
             var inSampleSize = 1
             if (options.outHeight > reqHeight || options.outWidth > reqWidth) {
@@ -509,11 +520,20 @@ class ZipArchiveEngineImpl @Inject constructor(
                 }
             }
 
+            val finalStream = try {
+                bufferedStream.reset()
+                bufferedStream
+            } catch (e: Exception) {
+                bufferedStream.close()
+                zipFile.getInputStream(header)
+            }
+
             val decodeOptions = android.graphics.BitmapFactory.Options().apply {
                 this.inSampleSize = inSampleSize
             }
-            val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)
-                ?: throw AppException.GeneralException(IllegalStateException("비트맵 디코딩 실패: $entryName"))
+            val bitmap = finalStream.use { input ->
+                android.graphics.BitmapFactory.decodeStream(input, null, decodeOptions)
+            } ?: throw AppException.GeneralException(IllegalStateException("비트맵 디코딩 실패: $entryName"))
 
             bitmap
         }.fold(
@@ -527,7 +547,13 @@ class ZipArchiveEngineImpl @Inject constructor(
         entryNames: List<String>,
         targetBucketName: String
     ): Flow<ZipRestoreProgress> = flow {
+        val picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+        val targetDir = File(picturesDir, targetBucketName)
+        val successfullyRestoredEntries = mutableListOf<String>()
+
         try {
+            if (!targetDir.exists()) targetDir.mkdirs()
+
             val archiveFile = File(archivePath)
             if (!archiveFile.exists()) {
                 emit(ZipRestoreProgress.Failed(java.io.FileNotFoundException("아카이브 실물 파일이 존재하지 않습니다: $archivePath")))
@@ -542,20 +568,23 @@ class ZipArchiveEngineImpl @Inject constructor(
                 zipFile.fileHeaders.filterNot { it.isDirectory }.map { it.fileName }
             } else entryNames
 
-            val picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
-            val targetDir = File(picturesDir, targetBucketName).apply {
-                if (!exists()) mkdirs()
-            }
-
-            val successfullyRestoredEntries = mutableListOf<String>()
-
             targets.forEachIndexed { index, entryName ->
                 emit(ZipRestoreProgress.Progress(index + 1, targets.size, entryName))
 
                 val header = zipFile.getFileHeader(entryName) ?: return@forEachIndexed
                 val rawName = header.fileName.substringAfterLast('/')
-                val outName = if (rawName.startsWith("restored_")) rawName else "restored_$rawName"
-                val destFile = File(targetDir, outName)
+                val baseName = rawName.substringBeforeLast('.')
+                val extension = rawName.substringAfterLast('.', "")
+                val dotExt = if (extension.isNotBlank()) ".$extension" else ""
+
+                var destFile = File(targetDir, rawName)
+                if (destFile.exists()) {
+                    var counter = 1
+                    while (destFile.exists()) {
+                        destFile = File(targetDir, "${baseName}_$counter$dotExt")
+                        counter++
+                    }
+                }
 
                 destFile.outputStream().use { fos ->
                     zipFile.getInputStream(header).use { fis ->
@@ -588,8 +617,12 @@ class ZipArchiveEngineImpl @Inject constructor(
                 runCatching { archiveFile.delete() }
             }
 
-            emit(ZipRestoreProgress.Completed(restoredUris, totalBytes))
         } catch (t: Throwable) {
+            // 원자적 롤백: 부분 복원 도중 실패 시 이미 풀려나온 잔여 파일 롤백 삭제
+            successfullyRestoredEntries.forEach { entryName ->
+                val baseName = entryName.substringAfterLast('/')
+                runCatching { File(targetDir, baseName).delete() }
+            }
             emit(ZipRestoreProgress.Failed(t))
         }
     }.flowOn(Dispatchers.IO)

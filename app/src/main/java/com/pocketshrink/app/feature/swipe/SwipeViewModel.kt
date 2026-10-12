@@ -279,13 +279,25 @@ class SwipeViewModel @Inject constructor(
                 val lastRecord = uiState.value.lastUndoRecord ?: return
                 val restoredPhoto = lastRecord.photo
 
-                if (lastRecord.actionType == UndoActionType.DELETE) {
-                    viewModelScope.launch {
-                        photoRepository.setTrashPending(listOf(restoredPhoto.id), false)
+                when (lastRecord.actionType) {
+                    UndoActionType.DELETE -> {
+                        viewModelScope.launch {
+                            photoRepository.setTrashPending(listOf(restoredPhoto.id), false)
+                        }
                     }
-                } else if (lastRecord.actionType == UndoActionType.KEEP) {
-                    viewModelScope.launch {
-                        photoRepository.updatePhotoKeptStatus(listOf(restoredPhoto.id), false)
+                    UndoActionType.KEEP -> {
+                        viewModelScope.launch {
+                            photoRepository.updatePhotoKeptStatus(listOf(restoredPhoto.id), false)
+                        }
+                    }
+                    UndoActionType.MOVE_FOLDER -> {
+                        val oldBucketId = lastRecord.oldBucketId
+                        val oldBucketName = lastRecord.oldBucketName ?: "기존 폴더"
+                        if (oldBucketId != null) {
+                            viewModelScope.launch {
+                                photoRepository.movePhotoToBucket(restoredPhoto.id, oldBucketId, oldBucketName)
+                            }
+                        }
                     }
                 }
 
@@ -336,14 +348,19 @@ class SwipeViewModel @Inject constructor(
                 }
 
                 viewModelScope.launch {
+                    var deleteFailed = false
                     if (event.selectedPhotoIds.isNotEmpty()) {
-                        photoRepository.confirmDeletion(event.selectedPhotoIds)
+                        val deleteResult = photoRepository.confirmDeletion(event.selectedPhotoIds)
+                        if (deleteResult is AppResult.Error) {
+                            deleteFailed = true
+                        }
                     }
                     if (unselectedIds.isNotEmpty()) {
                         photoRepository.restoreFromTrash(unselectedIds)
                     }
 
                     val message = when {
+                        deleteFailed -> "⚠️ 일부 사진 삭제에 실패했습니다."
                         deleteCount > 0 && keptCount > 0 -> "🗑️ ${deleteCount}장 삭제 완료 (${keptCount}장은 안전하게 보관되었습니다)"
                         deleteCount > 0 -> "🗑️ ${deleteCount}장의 사진이 완전히 삭제되었습니다."
                         else -> "↩️ ${keptCount}장의 사진이 보관 목록으로 안전하게 복원되었습니다."
@@ -403,6 +420,8 @@ class SwipeViewModel @Inject constructor(
                             photo = event.photo,
                             actionType = UndoActionType.MOVE_FOLDER,
                             message = "'$targetFolderName' 폴더로 이동됨",
+                            oldBucketId = event.photo.bucketId,
+                            oldBucketName = event.photo.bucketName,
                             timestamp = System.currentTimeMillis()
                         )
                     )
@@ -428,6 +447,8 @@ class SwipeViewModel @Inject constructor(
                             photo = event.photo,
                             actionType = UndoActionType.MOVE_FOLDER,
                             message = "'${event.folderName}' 폴더로 이동됨",
+                            oldBucketId = event.photo.bucketId,
+                            oldBucketName = event.photo.bucketName,
                             timestamp = System.currentTimeMillis()
                         )
                     )

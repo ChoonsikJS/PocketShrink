@@ -163,6 +163,7 @@ fun ZipArchiveCard(
             Spacer(modifier = Modifier.height(6.dp))
 
             // 4. 메타데이터 뱃지 필 (사진 수 · 압축 용량 · 절감률)
+            val hasMeaningfulSavings = archive.compressionRatio >= 0.01f && archive.savedBytes > 0
             Surface(
                 shape = RoundedCornerShape(8.dp),
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
@@ -185,12 +186,14 @@ fun ZipArchiveCard(
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
-                    Text(
-                        text = "🎉 ${archive.formattedRatioPercentage} 절감",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = CleanMint
-                    )
+                    if (hasMeaningfulSavings) {
+                        Text(
+                            text = "🎉 ${archive.formattedRatioPercentage} 절감",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = CleanMint
+                        )
+                    }
                 }
             }
         }

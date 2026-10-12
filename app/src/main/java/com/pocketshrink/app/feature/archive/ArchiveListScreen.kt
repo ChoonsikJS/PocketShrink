@@ -66,8 +66,13 @@ fun ArchiveListScreen(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                        val subtitleText = if (totalSavedBytes > 0) {
+                            "총 ${archives.size}개 · $formattedSaved 절감"
+                        } else {
+                            "총 ${archives.size}개 보관 중"
+                        }
                         Text(
-                            text = "총 ${archives.size}개 · $formattedSaved 절감",
+                            text = subtitleText,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 11.sp
@@ -124,13 +129,7 @@ fun ArchiveListScreen(
                 items(archives, key = { it.archiveId }) { archive ->
                     val isBackup = archive.bucketId == "backup_archive" || archive.absolutePath.contains("backup_archive")
                     Surface(
-                        onClick = {
-                            if (isBackup) {
-                                selectedRestoreArchive = archive
-                            } else {
-                                onArchiveClick(archive)
-                            }
-                        },
+                        onClick = { onArchiveClick(archive) },
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
@@ -193,8 +192,14 @@ fun ArchiveListScreen(
                                     ((archive.originalTotalSizeBytes - archive.compressedSizeBytes).toDouble() / archive.originalTotalSizeBytes * 100).toInt()
                                 } else 0
 
+                                val itemText = if (savedRatio > 0) {
+                                    "${archive.photoCount}장 · ${archive.formattedCompressedSize} (절감 $savedRatio%)"
+                                } else {
+                                    "${archive.photoCount}장 · ${archive.formattedCompressedSize}"
+                                }
+
                                 Text(
-                                    text = "${archive.photoCount}장 · ${archive.formattedCompressedSize} (절감 $savedRatio%)",
+                                    text = itemText,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = 12.sp

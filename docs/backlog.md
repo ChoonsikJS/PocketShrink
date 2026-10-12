@@ -418,7 +418,31 @@ TypeSafe AI Jev System One 아키텍처 판단(`optimal_min_cell_size: 105.dp`, 
 
 ---
 
-### 22. Future Backlog (P2 Future Enhancements) 🚀
+### 22. Sprint 4.0: 버그 전수조사 및 백그라운드 알림 안정화 🛡️ (완료 ✅)
+
+사용자 피드백 및 전수 코드 감사 결과 식별된 결함 조치 및 압축/복원 원자적 롤백 강화 목록:
+
+| Task ID | 우선순위 | 분야 | 담당 에이전트 | 작업 항목 및 기술 명세 | 상태 |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **`NOTIF-01`** | **P0** | Core/Notif | `android_core_dev` | **Android 13+ `POST_NOTIFICATIONS` 런타임 권한 요청 누락 해결**: 미디어/전체파일 권한이 있더라도 노티피케이션 권한이 승인되지 않았으면 독립적으로 런타임 권한 다이얼로그 호출 (`MainActivity.kt`) | **Done** ✅ |
+| **`NOTIF-02`** | **P0** | Core/Service | `android_core_dev` | **`ArchiveCompressionService` 초기 유휴 State 수집 시 즉시 자폭(`stopSelf`) 방지**: 초기 `isCompressing=false` 시 즉각 종료되지 않고, 실제로 작업 시작 후 완료 전이 시에만 종료하도록 상태 가드 (`ArchiveCompressionService.kt`) | **Done** ✅ |
+| **`NOTIF-03`** | **P0** | Core/Service | `android_core_dev` | **백그라운드 상태에서 `startService(ACTION_STOP)` 호출 시 `IllegalStateException` 방지**: 외부 인텐트 방식 대신 StateFlow 기반 자체 종료로 전환 (`ArchiveCompressionService.kt`) | **Done** ✅ |
+| **`OOM-01`** | **P0** | Core/Engine | `android_core_dev` | **ZIP 썸네일 디코딩 시 `readBytes()` 힙 적재 제거**: `inJustDecodeBounds` 측정 후 `inSampleSize` 적용한 서브샘플링 스트림 디코딩으로 대용량 사진 OOM 원천 차단 (`ZipArchiveEngine.kt`) | **Done** ✅ |
+| **`ROLLBACK-01`** | **P0** | Core/Engine | `android_core_dev` | **아카이브 압축 실패 시 원자적 롤백 & 복원 실패 시 부분 복원 파일 롤백 삭제**: 임시 파일 파기 및 실패 시 복원된 잔여 파일 자동 정리 (`ZipArchiveEngine.kt`) | **Done** ✅ |
+| **`SWIPE-01`** | **P1** | UI/Gesture | `android_ui_dev` | **위로 스와이프(폴더 바텀시트) 외부 취소 시 카드 오프셋 원위치 복원**: `DismissFolderAssignSheet` 시 상단 오프셋을 `0f`로 복원하여 덱 프리징 해결 (`SwipeCardDeck.kt`, `SwipeViewModel.kt`) | **Done** ✅ |
+| **`SWIPE-02`** | **P1** | UI/Undo | `android_core_dev` | **위로 스와이프(폴더 이동) 후 실행 취소(Undo) 시 DB/파일 버킷 원복 누락 해결**: `UndoRecord`에 이전 버킷 보존 및 복원 시 `movePhotoToBucket` 역실행 (`SwipeViewModel.kt`) | **Done** ✅ |
+| **`ARCH-01`** | **P1** | Core/Scan | `android_core_dev` | **`ArchiveReconciliationEngine` 경로 정규화 및 ZIP 아카이브 아이템 중복 생성 방지**: 탐색 경로 canonicalPath distinct 처리 및 세션 방문 Set 추가 (`ArchiveReconciliationEngine.kt`) | **Done** ✅ |
+| **`ARCH-02`** | **P1** | Core/DB | `android_core_dev` | **아카이브 삭제 시 `archive_items` 고아 레코드 누수 방지**: 외래키 CASCADE 적용 또는 삭제 트랜잭션에서 `deleteItemsByArchiveId` 병행 (`ArchiveDao.kt`, `ArchiveRepositoryImpl.kt`) | **Done** ✅ |
+| **`ARCH-03`** | **P1** | Core/DB | `android_core_dev` | **`PhotoDao.unmarkArchivedByFileNames`에 `archive_id` 조건 추가**: 동명 사진 타 아카이브 오해제 버그 원천 차단 (`PhotoDao.kt`) | **Done** ✅ |
+| **`ARCH-04`** | **P1** | Core/Engine | `android_core_dev` | **대용량 아카이브 병합(Merge) 전 디스크 잔여 용량(`freeSpace`) 사전 검증**: 디스크 용량 부족 시 조기 에러 반환 (`ZipArchiveEngine.kt`) | **Done** ✅ |
+| **`DB-01`** | **P1** | Core/DB | `android_core_dev` | **`FolderDao`의 비인덱스 컬럼 `OR` 조인으로 인한 Full Table Scan 해소**: 인덱스 적용 및 쿼리 플랜 최적화 (`FolderDao.kt`) | **Done** ✅ |
+| **`UI-01`**   | **P2** | UI/Compose | `android_ui_dev` | **`FolderOrganizerScreen` 하단 `ArchiveFloatingMiniBar` 중복 렌더링 제거**: `PocketShrinkNavHost` 전역 컴포넌트로 일원화 (`FolderOrganizerScreen.kt`) | **Done** ✅ |
+| **`UI-02`**   | **P2** | UI/Compose | `android_ui_dev` | **`FolderDetailScreen` 미사용 `archiveProgressState` 파라미터 정리**: Dead parameter 제거 (`FolderDetailScreen.kt`) | **Done** ✅ |
+| **`UX-01`**   | **P2** | UI/Archive | `android_ui_dev` | **백업 보관함 카드 클릭 시 뷰어 진입 불가 해결**: 카드 본체 탭 시 `ZipViewerScreen`으로 이동하고 복원 다이얼로그는 액션 버튼 클릭 시 노출 (`ArchiveListScreen.kt`) | **Done** ✅ |
+
+---
+
+### 23. Future Backlog (P2 Future Enhancements) 🚀
 
 향후 고도화할 P2 태스크 목록입니다:
 

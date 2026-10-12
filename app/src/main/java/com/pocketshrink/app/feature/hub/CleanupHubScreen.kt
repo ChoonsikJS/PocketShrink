@@ -59,8 +59,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.pocketshrink.app.ui.component.FloatingCapsuleProgressBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -160,15 +164,6 @@ fun CleanupHubScreen(
                         }
                     }
                 },
-                actions = {
-                    IconButton(onClick = { onEvent(CleanupHubUiEvent.Refresh) }) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "새로고침",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background
                 )
@@ -177,11 +172,27 @@ fun CleanupHubScreen(
         containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier.fillMaxSize()
     ) { paddingValues ->
-        Column(
+        val pullRefreshState = rememberPullToRefreshState()
+        if (pullRefreshState.isRefreshing) {
+            LaunchedEffect(true) {
+                onEvent(CleanupHubUiEvent.Refresh)
+            }
+        }
+        LaunchedEffect(uiState.isRefreshing) {
+            if (!uiState.isRefreshing) {
+                pullRefreshState.endRefresh()
+            }
+        }
+
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .nestedScroll(pullRefreshState.nestedScrollConnection)
         ) {
+            Column(
+                modifier = Modifier.fillMaxSize()
+            ) {
             // 상단 4개 서브 탭
             PrimaryTabRow(
                 selectedTabIndex = uiState.selectedTab.ordinal,
@@ -269,6 +280,12 @@ fun CleanupHubScreen(
                     }
                 }
             }
+        }
+
+        PullToRefreshContainer(
+                state = pullRefreshState,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
         }
     }
 
