@@ -26,11 +26,15 @@ class ArchiveViewModel @Inject constructor(
     init {
         observeArchives()
         observeSavedBytes()
+        syncArchives()
     }
 
     override fun onEvent(event: ArchiveEvent) {
         when (event) {
-            is ArchiveEvent.LoadArchives -> observeArchives()
+            is ArchiveEvent.LoadArchives, ArchiveEvent.Refresh -> {
+                observeArchives()
+                syncArchives()
+            }
             is ArchiveEvent.SelectArchive -> handleSelectArchive(event.archive)
             is ArchiveEvent.ToggleItemSelection -> handleToggleItemSelection(event.entryName)
             is ArchiveEvent.SelectAllItems -> handleSelectAllItems()
@@ -42,6 +46,12 @@ class ArchiveViewModel @Inject constructor(
             )
             is ArchiveEvent.RestoreSelected -> handleRestoreSelected(event.targetBucketName)
             is ArchiveEvent.DeleteArchive -> handleDeleteArchive(event.archiveId)
+        }
+    }
+
+    private fun syncArchives() {
+        viewModelScope.launch {
+            archiveRepository.syncArchives()
         }
     }
 

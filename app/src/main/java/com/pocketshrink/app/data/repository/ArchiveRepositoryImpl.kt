@@ -38,55 +38,13 @@ class ArchiveRepositoryImpl @Inject constructor(
     private val database: AppDatabase,
     private val zipEngine: ZipArchiveEngine,
     private val settingsRepository: com.pocketshrink.app.domain.repository.SettingsRepository,
-    private val archiveProgressManager: com.pocketshrink.app.core.archive.ArchiveProgressManager
+    private val archiveProgressManager: com.pocketshrink.app.core.archive.ArchiveProgressManager,
+    private val reconciliationEngine: com.pocketshrink.app.core.archive.ArchiveReconciliationEngine
 ) : ArchiveRepository {
 
     override fun getAllArchives(): Flow<List<Archive>> {
         return database.archiveDao().getAllArchivesFlow().map { list ->
-            val backupDir = java.io.File(android.os.Environment.getExternalStorageDirectory(), "pocketshrink/backup_archive")
-            val backupFiles = if (backupDir.exists()) {
-                backupDir.listFiles()?.filter { it.isFile && it.extension.equals("zip", ignoreCase = true) }?.toList() ?: emptyList()
-            } else emptyList()
-
-            val entityFileNames = list.map { it.fileName }.toSet()
-
-            val updatedList = list.map { entity ->
-                val backupFile = backupFiles.firstOrNull { it.name == entity.fileName }
-                val isBackup = entity.bucketId == "backup_archive" ||
-                    entity.absolutePath.contains("backup_archive") ||
-                    backupFile != null
-                if (isBackup) {
-                    val resolvedPath = backupFile?.absolutePath ?: entity.absolutePath
-                    entity.copy(
-                        bucketId = "backup_archive",
-                        bucketName = "백업 보관소",
-                        absolutePath = resolvedPath
-                    ).toDomain()
-                } else {
-                    entity.toDomain()
-                }
-            }.toMutableList()
-
-            // Room DB에 없지만 backup_archive 폴더에 존재하는 파일들 추가
-            backupFiles.filterNot { it.name in entityFileNames }.forEach { bFile ->
-                updatedList.add(
-                    Archive(
-                        archiveId = bFile.name,
-                        fileName = bFile.name,
-                        absolutePath = bFile.absolutePath,
-                        bucketId = "backup_archive",
-                        bucketName = "백업 보관소",
-                        originalTotalSizeBytes = bFile.length() * 2,
-                        compressedSizeBytes = bFile.length(),
-                        compressionRatio = 0.5f,
-                        itemCount = 1,
-                        crc32Checksum = 0L,
-                        createdAtEpochMs = bFile.lastModified()
-                    )
-                )
-            }
-
-            updatedList
+            list.map { it.toDomain() }
         }
     }
 
@@ -203,6 +161,15 @@ class ArchiveRepositoryImpl @Inject constructor(
             return AppResult.Error(
                 AppException.ZipIntegrityFailed(archiveName, 0L, 0L)
             )
+        }
+
+        // 🌟 PocketShrink 표준 아카이브 Comment 기록 (재설치 시 즉각 식별 지원)
+        runCatching {
+            val finalZip = File(comp.archiveFilePath)
+            if (finalZip.exists()) {
+                val zFile = net.lingala.zip4j.ZipFile(finalZip)
+                zFile.setComment("${com.pocketshrink.app.core.archive.ArchiveConstants.ARCHIVE_COMMENT_PREFIX}bucketName=${firstPhoto.bucketName}|bucketId=$bucketId")
+            }
         }
 
         // 아카이브 엔티티 생성 및 Room 저장
@@ -450,8 +417,10 @@ class ArchiveRepositoryImpl @Inject constructor(
     private fun resolveArchiveFilePath(path: String): String {
         val file = File(path)
         if (file.exists()) return path
-        val backupFile = File(Environment.getExternalStorageDirectory(), "pocketshrink/backup_archive/${file.name}")
-        if (backupFile.exists()) return backupFile.absolutePath
+        val dedicatedFile = File(Environment.getExternalStorageDirectory(), "${com.pocketshrink.app.core.archive.ArchiveConstants.ARCHIVE_DIRECTORY_NAME}/${file.name}")
+        if (dedicatedFile.exists()) return dedicatedFile.absolutePath
+        val legacyFile = File(Environment.getExternalStorageDirectory(), "${com.pocketshrink.app.core.archive.ArchiveConstants.ARCHIVE_LEGACY_BACKUP_DIR}/${file.name}")
+        if (legacyFile.exists()) return legacyFile.absolutePath
         return path
     }
 
@@ -516,7 +485,7 @@ class ArchiveRepositoryImpl @Inject constructor(
                 return@withContext AppResult.Error(AppException.FileNotFound("아카이브 파일이 존재하지 않습니다: ${entity.absolutePath}"))
             }
 
-            val dedicatedDir = File(Environment.getExternalStorageDirectory(), "PocketShrink/Archives")
+            val dedicatedDir = File(Environment.getExternalStorageDirectory(), com.pocketshrink.app.core.archive.ArchiveConstants.ARCHIVE_DIRECTORY_NAME)
             if (!dedicatedDir.exists()) {
                 dedicatedDir.mkdirs()
             }
@@ -546,5 +515,27 @@ class ArchiveRepositoryImpl @Inject constructor(
             onSuccess = { AppResult.Success(it) },
             onFailure = { AppResult.Error(AppException.GeneralException(it)) }
         )
+    }
+
+    override suspend fun syncArchives(): AppResult<com.pocketshrink.app.core.archive.ArchiveReconciliationEngine.ReconciliationResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            // Android 11+ (API 30+) 권한 가드: 아직 MANAGE_EXTERNAL_STORAGE 권한이 승인되지 않은 경우 크래시 없이 스킵
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+                return@withContext AppResult.Success(
+                    com.pocketshrink.app.core.archive.ArchiveReconciliationEngine.ReconciliationResult(0, 0, 0)
+                )
+            }
+
+            val searchDirs = listOf(
+                File(Environment.getExternalStorageDirectory(), com.pocketshrink.app.core.archive.ArchiveConstants.ARCHIVE_DIRECTORY_NAME),
+                File(Environment.getExternalStorageDirectory(), com.pocketshrink.app.core.archive.ArchiveConstants.ARCHIVE_LEGACY_BACKUP_DIR),
+                File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "PocketShrink")
+            )
+
+            val result = reconciliationEngine.reconcile(searchDirs, database.archiveDao())
+            AppResult.Success(result)
+        }.getOrElse { error ->
+            AppResult.Error(AppException.GeneralException(error))
+        }
     }
 }

@@ -95,4 +95,9 @@ interface ArchiveRepository {
      * 생성된 ZIP 아카이브를 팟샤 전용 보관함(PocketShrink/Archives)으로 이동하고 DB 갱신
      */
     suspend fun moveArchiveToDedicatedFolder(archiveId: String): AppResult<Archive>
+
+    /**
+     * 외부 저장소(전용 보관함 및 레거시 디렉터리)의 아카이브들을 스캔하여 Room DB와 동기화/복원
+     */
+    suspend fun syncArchives(): AppResult<com.pocketshrink.app.core.archive.ArchiveReconciliationEngine.ReconciliationResult>
 }

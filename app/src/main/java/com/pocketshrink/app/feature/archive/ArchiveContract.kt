@@ -44,6 +44,7 @@ sealed interface ArchiveEvent : UiEvent {
     ) : ArchiveEvent
     data class RestoreSelected(val targetBucketName: String) : ArchiveEvent
     data class DeleteArchive(val archiveId: String) : ArchiveEvent
+    data object Refresh : ArchiveEvent
 }
 
 sealed interface ArchiveSideEffect : UiSideEffect {

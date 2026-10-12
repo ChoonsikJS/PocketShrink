@@ -11,6 +11,9 @@ interface ArchiveDao {
     @Query("SELECT * FROM archives ORDER BY created_at_epoch_ms DESC")
     fun getAllArchivesFlow(): Flow<List<ArchiveEntity>>
 
+    @Query("SELECT * FROM archives ORDER BY created_at_epoch_ms DESC")
+    suspend fun getAllArchivesSync(): List<ArchiveEntity>
+
     @Query("""
         SELECT * FROM archives 
         WHERE bucket_id = :bucketId 
@@ -49,6 +52,14 @@ interface ArchiveDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertArchiveItems(items: List<ArchiveItemEntity>)
+
+    @Transaction
+    suspend fun restoreScannedArchive(archive: ArchiveEntity, items: List<ArchiveItemEntity>) {
+        insertArchive(archive)
+        if (items.isNotEmpty()) {
+            insertArchiveItems(items)
+        }
+    }
 
     @Query("DELETE FROM archive_items WHERE archive_id = :archiveId")
     suspend fun deleteItemsByArchiveId(archiveId: String)
