@@ -222,6 +222,9 @@ class SwipeTrashReviewLogicTest {
         val deletedPhotoIds = mutableListOf<Long>()
         val restoredPhotoIds = mutableListOf<Long>()
 
+        override val syncProgress: kotlinx.coroutines.flow.StateFlow<com.pocketshrink.app.domain.model.SyncProgress> =
+            kotlinx.coroutines.flow.MutableStateFlow(com.pocketshrink.app.domain.model.SyncProgress.Idle)
+
         var trashQueryCount = 0
         var reloadQueryGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
         override suspend fun getTrashPendingPhotos(): List<Photo> {

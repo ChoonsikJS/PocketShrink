@@ -3,6 +3,7 @@ package com.pocketshrink.app.feature.hub
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,6 +48,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
@@ -212,12 +214,9 @@ fun CleanupHubScreen(
             }
 
             if (uiState.isLoading && uiState.totalActivePhotosCount == 0 && uiState.systemAlbums.isEmpty() && uiState.customFolders.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = OceanBlue)
-                }
+                InitialSyncProgressView(
+                    syncProgress = uiState.syncProgress
+                )
             } else {
                 when (uiState.selectedTab) {
                     CleanupHubTab.RECENT -> {
@@ -653,6 +652,129 @@ private fun FolderGridTabContent(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 초기 앱 실행 시 기기 사진 인덱싱 진행률을 친절하고 미려하게 안내하는 프로그레스 뷰
+ */
+@Composable
+private fun InitialSyncProgressView(
+    syncProgress: com.pocketshrink.app.domain.model.SyncProgress,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                // 상단 아이콘 애니메이션
+                Surface(
+                    shape = CircleShape,
+                    color = OceanBlue.copy(alpha = 0.12f),
+                    modifier = Modifier.size(64.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            tint = OceanBlue,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Text(
+                    text = "사진과 앨범을 준비하고 있어요",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val statusText = when (syncProgress) {
+                    is com.pocketshrink.app.domain.model.SyncProgress.Scanning -> syncProgress.message
+                    is com.pocketshrink.app.domain.model.SyncProgress.Saving -> "안전하게 최적화하는 중 (${syncProgress.current} / ${syncProgress.total}장)"
+                    is com.pocketshrink.app.domain.model.SyncProgress.Organizing -> syncProgress.message
+                    is com.pocketshrink.app.domain.model.SyncProgress.Completed -> "준비가 완료되었습니다!"
+                    else -> "기기 내 갤러리 분석 준비 중..."
+                }
+
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                // 게이지 바
+                val progressFraction = when (syncProgress) {
+                    is com.pocketshrink.app.domain.model.SyncProgress.Saving -> syncProgress.percentage
+                    else -> null
+                }
+
+                if (progressFraction != null) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        LinearProgressIndicator(
+                            progress = { progressFraction },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(CircleShape),
+                            color = OceanBlue,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "${(progressFraction * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = OceanBlue
+                        )
+                    }
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(CircleShape),
+                        color = OceanBlue,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Text(
+                    text = "💡 처음 한 번만 최적화되며, 이후에는 0초 만에 열립니다.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
             }
         }
     }

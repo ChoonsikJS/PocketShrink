@@ -75,6 +75,11 @@ interface PhotoRepository {
     fun getAllFolders(): Flow<List<Folder>>
 
     /**
+     * 미디어스토어 및 로컬 스토리지 실시간 동기화 진행 상태 스트림
+     */
+    val syncProgress: kotlinx.coroutines.flow.StateFlow<com.pocketshrink.app.domain.model.SyncProgress>
+
+    /**
      * 기기 미디어스토어 전체 스캔 및 Room 동기화
      */
     suspend fun syncMediaStore(): AppResult<Int>

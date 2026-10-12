@@ -60,7 +60,8 @@ data class CleanupHubUiState(
     val systemAlbums: List<Folder> = emptyList(),
     val customFolders: List<Folder> = emptyList(),
     val isLoading: Boolean = true,
-    val isRefreshing: Boolean = false
+    val isRefreshing: Boolean = false,
+    val syncProgress: com.pocketshrink.app.domain.model.SyncProgress = com.pocketshrink.app.domain.model.SyncProgress.Idle
 ) : UiState {
     val allFolders: List<Folder> get() = systemAlbums + customFolders
 
@@ -106,6 +107,15 @@ class CleanupHubViewModel @Inject constructor(
 
     init {
         loadData()
+        observeSyncProgress()
+    }
+
+    private fun observeSyncProgress() {
+        viewModelScope.launch {
+            photoRepository.syncProgress.collect { progress ->
+                setState { copy(syncProgress = progress) }
+            }
+        }
     }
 
     private fun loadData() {
