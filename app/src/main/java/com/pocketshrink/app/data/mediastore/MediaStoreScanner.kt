@@ -154,7 +154,7 @@ class MediaStoreScanner @Inject constructor(
                         else -> "사진"
                     }
 
-                    val resolvedBucketId = rawBucketId ?: "bucket_${Math.abs(resolvedBucketName.hashCode())}"
+                    val resolvedBucketId = rawBucketId ?: "bucket_${Integer.toHexString(resolvedBucketName.hashCode())}"
 
                     var dateTaken = it.getLong(dateCol)
                     val dateAdded = it.getLong(dateAddedCol)

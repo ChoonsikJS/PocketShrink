@@ -27,9 +27,13 @@ data class ArchiveProgressState(
  * UI(모달 다이얼로그, 하단 미니 플로팅 바)와 Core 압축 엔진 간 비동기 상태 중계
  */
 @Singleton
-class ArchiveProgressManager @Inject constructor(
-    private val notificationHelper: ArchiveNotificationHelper
+class ArchiveProgressManager(
+    private val notificationHandler: ArchiveNotificationHandler?
 ) {
+    @Inject
+    constructor(notificationHelper: ArchiveNotificationHelper) : this(notificationHelper as ArchiveNotificationHandler?)
+
+    constructor() : this(null)
 
     private val _progressState = MutableStateFlow(ArchiveProgressState())
     val progressState: StateFlow<ArchiveProgressState> = _progressState.asStateFlow()
@@ -46,7 +50,7 @@ class ArchiveProgressManager @Inject constructor(
                 isMinimized = false
             )
         }
-        notificationHelper.updateProgress(folderName, 0, totalCount, 0f, "준비 중...")
+        notificationHandler?.updateProgress(folderName, 0, totalCount, 0f, "준비 중...")
     }
 
     fun updateProgress(current: Int, total: Int, fileName: String, percentage: Float) {
@@ -60,7 +64,7 @@ class ArchiveProgressManager @Inject constructor(
                 progressPercentage = percentage.coerceIn(0f, 1f)
             )
         }
-        notificationHelper.updateProgress(targetFolder, current, total, percentage, fileName)
+        notificationHandler?.updateProgress(targetFolder, current, total, percentage, fileName)
     }
 
     fun setMinimized(minimized: Boolean) {
@@ -77,16 +81,16 @@ class ArchiveProgressManager @Inject constructor(
                 isMinimized = false
             )
         }
-        notificationHelper.showCompleted(archiveName, savedBytes)
+        notificationHandler?.showCompleted(archiveName, savedBytes)
     }
 
     fun showFailed(archiveName: String, errorMessage: String) {
         _progressState.update { ArchiveProgressState() }
-        notificationHelper.showFailed(archiveName, errorMessage)
+        notificationHandler?.showFailed(archiveName, errorMessage)
     }
 
     fun reset() {
         _progressState.update { ArchiveProgressState() }
-        notificationHelper.cancel()
+        notificationHandler?.cancel()
     }
 }

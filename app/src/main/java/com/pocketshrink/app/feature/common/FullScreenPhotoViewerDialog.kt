@@ -485,6 +485,10 @@ fun FullScreenPhotoViewerDialog(
                                     currentPhotos.remove(toDelete)
                                     if (currentPhotos.isEmpty()) {
                                         onDismissRequest()
+                                    } else if (pagerState.currentPage >= currentPhotos.size) {
+                                        coroutineScope.launch {
+                                            pagerState.scrollToPage((currentPhotos.size - 1).coerceAtLeast(0))
+                                        }
                                     }
                                 }
                             ) {
@@ -605,6 +609,10 @@ fun FullScreenPhotoViewerDialog(
                                     currentPhotos.remove(toMove)
                                     if (currentPhotos.isEmpty()) {
                                         onDismissRequest()
+                                    } else if (pagerState.currentPage >= currentPhotos.size) {
+                                        coroutineScope.launch {
+                                            pagerState.scrollToPage((currentPhotos.size - 1).coerceAtLeast(0))
+                                        }
                                     }
                                 }
                             ) {

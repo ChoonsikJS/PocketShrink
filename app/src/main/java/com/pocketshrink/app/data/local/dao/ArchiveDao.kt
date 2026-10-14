@@ -35,7 +35,7 @@ interface ArchiveDao {
     @Query("SELECT * FROM archives WHERE archive_id = :archiveId")
     suspend fun getArchiveById(archiveId: String): ArchiveEntity?
 
-    @Query("SELECT SUM(original_total_size_bytes - compressed_size_bytes) FROM archives")
+    @Query("SELECT SUM(CASE WHEN original_total_size_bytes > compressed_size_bytes THEN original_total_size_bytes - compressed_size_bytes ELSE 0 END) FROM archives")
     fun getTotalSavedBytesFlow(): Flow<Long?>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

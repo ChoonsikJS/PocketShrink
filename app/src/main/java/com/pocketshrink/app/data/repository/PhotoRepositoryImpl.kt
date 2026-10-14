@@ -266,6 +266,21 @@ class PhotoRepositoryImpl @Inject constructor(
                 newFilePath = newFilePath ?: (photoEntity?.filePath ?: "")
             )
 
+            val oldBucketId = photoEntity?.bucketId
+            if (oldBucketId != null && oldBucketId != newBucketId) {
+                val oldFolder = database.folderDao().getFolderById(oldBucketId)
+                if (oldFolder != null) {
+                    val newCount = (oldFolder.photoCount - 1).coerceAtLeast(0)
+                    val newSize = (oldFolder.totalSizeBytes - (photoEntity.sizeBytes)).coerceAtLeast(0L)
+                    database.folderDao().insertFolder(
+                        oldFolder.copy(
+                            photoCount = newCount,
+                            totalSizeBytes = newSize
+                        )
+                    )
+                }
+            }
+
             val existing = database.folderDao().getFolderById(newBucketId)
             if (existing == null) {
                 database.folderDao().insertFolder(
@@ -346,12 +361,10 @@ class PhotoRepositoryImpl @Inject constructor(
         return database.folderDao().getAllFoldersWithRealtimeCountFlow().map { list ->
             list.map { item ->
                 val base = item.folder.toDomain()
-                val count = if (item.realtimePhotoCount > 0) item.realtimePhotoCount else base.photoCount
-                val size = if (item.realtimePhotoCount > 0) item.realtimeTotalSize else base.totalSizeBytes
                 base.copy(
-                    photoCount = count,
-                    totalSizeBytes = size,
-                    coverPhotoUri = item.latestPhotoUri ?: base.coverPhotoUri
+                    photoCount = item.realtimePhotoCount,
+                    totalSizeBytes = item.realtimeTotalSize,
+                    coverPhotoUri = item.latestPhotoUri
                 )
             }.distinctBy { "${it.name.lowercase().trim()}_${it.relativePath.lowercase().trim('/')}" }
         }

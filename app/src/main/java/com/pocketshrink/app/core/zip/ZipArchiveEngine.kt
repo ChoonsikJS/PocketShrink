@@ -457,19 +457,23 @@ class ZipArchiveEngineImpl @Inject constructor(
         withContext(Dispatchers.IO) {
             runCatching {
                 val zipFile = ZipFile(archivePath)
-                if (!zipFile.isValidZipFile) {
-                    throw AppException.ZipIntegrityFailed(archivePath, 0L, 0L)
-                }
+                try {
+                    if (!zipFile.isValidZipFile) {
+                        throw AppException.ZipIntegrityFailed(archivePath, 0L, 0L)
+                    }
 
-                zipFile.fileHeaders.map { header ->
-                    ZipEntryMeta(
-                        entryName = header.fileName,
-                        uncompressedSizeBytes = header.uncompressedSize,
-                        compressedSizeBytes = header.compressedSize,
-                        crc32 = header.crc,
-                        lastModifiedEpochMs = header.lastModifiedTimeEpoch,
-                        isDirectory = header.isDirectory
-                    )
+                    zipFile.fileHeaders.map { header ->
+                        ZipEntryMeta(
+                            entryName = header.fileName,
+                            uncompressedSizeBytes = header.uncompressedSize,
+                            compressedSizeBytes = header.compressedSize,
+                            crc32 = header.crc,
+                            lastModifiedEpochMs = header.lastModifiedTimeEpoch,
+                            isDirectory = header.isDirectory
+                        )
+                    }
+                } finally {
+                    runCatching { zipFile.close() }
                 }
             }.fold(
                 onSuccess = { AppResult.Success(it) },
@@ -485,7 +489,16 @@ class ZipArchiveEngineImpl @Inject constructor(
             val zipFile = ZipFile(archivePath)
             val header: FileHeader? = zipFile.getFileHeader(entryName)
                 ?: throw AppException.FileNotFound("Entry '$entryName' in '$archivePath'")
-            zipFile.getInputStream(header)
+            val rawStream = zipFile.getInputStream(header)
+            object : java.io.FilterInputStream(rawStream) {
+                override fun close() {
+                    try {
+                        super.close()
+                    } finally {
+                        runCatching { zipFile.close() }
+                    }
+                }
+            } as InputStream
         }.fold(
             onSuccess = { AppResult.Success(it) },
             onFailure = { AppResult.Error(AppException.GeneralException(it)) }
@@ -500,42 +513,46 @@ class ZipArchiveEngineImpl @Inject constructor(
     ): AppResult<android.graphics.Bitmap> = withContext(Dispatchers.IO) {
         runCatching {
             val zipFile = ZipFile(archivePath)
-            val header = zipFile.getFileHeader(entryName)
-                ?: throw AppException.FileNotFound("Entry '$entryName' in '$archivePath'")
+            try {
+                val header = zipFile.getFileHeader(entryName)
+                    ?: throw AppException.FileNotFound("Entry '$entryName' in '$archivePath'")
 
-            val rawStream = zipFile.getInputStream(header)
-            val bufferedStream = java.io.BufferedInputStream(rawStream, 64 * 1024)
-            bufferedStream.mark(64 * 1024)
-            val options = android.graphics.BitmapFactory.Options().apply {
-                inJustDecodeBounds = true
-            }
-            android.graphics.BitmapFactory.decodeStream(bufferedStream, null, options)
-
-            var inSampleSize = 1
-            if (options.outHeight > reqHeight || options.outWidth > reqWidth) {
-                val halfHeight = options.outHeight / 2
-                val halfWidth = options.outWidth / 2
-                while ((halfHeight / inSampleSize) >= reqHeight && (halfWidth / inSampleSize) >= reqWidth) {
-                    inSampleSize *= 2
+                val rawStream = zipFile.getInputStream(header)
+                val bufferedStream = java.io.BufferedInputStream(rawStream, 128 * 1024)
+                bufferedStream.mark(128 * 1024)
+                val options = android.graphics.BitmapFactory.Options().apply {
+                    inJustDecodeBounds = true
                 }
-            }
+                android.graphics.BitmapFactory.decodeStream(bufferedStream, null, options)
 
-            val finalStream = try {
-                bufferedStream.reset()
-                bufferedStream
-            } catch (e: Exception) {
-                bufferedStream.close()
-                zipFile.getInputStream(header)
-            }
+                var inSampleSize = 1
+                if (options.outHeight > reqHeight || options.outWidth > reqWidth) {
+                    val halfHeight = options.outHeight / 2
+                    val halfWidth = options.outWidth / 2
+                    while ((halfHeight / inSampleSize) >= reqHeight && (halfWidth / inSampleSize) >= reqWidth) {
+                        inSampleSize *= 2
+                    }
+                }
 
-            val decodeOptions = android.graphics.BitmapFactory.Options().apply {
-                this.inSampleSize = inSampleSize
-            }
-            val bitmap = finalStream.use { input ->
-                android.graphics.BitmapFactory.decodeStream(input, null, decodeOptions)
-            } ?: throw AppException.GeneralException(IllegalStateException("비트맵 디코딩 실패: $entryName"))
+                val finalStream = try {
+                    bufferedStream.reset()
+                    bufferedStream
+                } catch (e: Exception) {
+                    bufferedStream.close()
+                    zipFile.getInputStream(header)
+                }
 
-            bitmap
+                val decodeOptions = android.graphics.BitmapFactory.Options().apply {
+                    this.inSampleSize = inSampleSize
+                }
+                val bitmap = finalStream.use { input ->
+                    android.graphics.BitmapFactory.decodeStream(input, null, decodeOptions)
+                } ?: throw AppException.GeneralException(IllegalStateException("비트맵 디코딩 실패: $entryName"))
+
+                bitmap
+            } finally {
+                runCatching { zipFile.close() }
+            }
         }.fold(
             onSuccess = { AppResult.Success(it) },
             onFailure = { AppResult.Error(AppException.GeneralException(it)) }
@@ -631,7 +648,11 @@ class ZipArchiveEngineImpl @Inject constructor(
         withContext(Dispatchers.IO) {
             runCatching {
                 val zipFile = ZipFile(archivePath)
-                zipFile.isValidZipFile
+                try {
+                    zipFile.isValidZipFile
+                } finally {
+                    runCatching { zipFile.close() }
+                }
             }.fold(
                 onSuccess = { AppResult.Success(it) },
                 onFailure = { AppResult.Error(AppException.GeneralException(it)) }
@@ -644,24 +665,28 @@ class ZipArchiveEngineImpl @Inject constructor(
     ): AppResult<File> = withContext(Dispatchers.IO) {
         runCatching {
             val zipFile = ZipFile(archivePath)
-            val header = zipFile.getFileHeader(entryName)
-                ?: throw IllegalArgumentException("엔트리를 찾을 수 없습니다: $entryName")
+            try {
+                val header = zipFile.getFileHeader(entryName)
+                    ?: throw IllegalArgumentException("엔트리를 찾을 수 없습니다: $entryName")
 
-            val cacheDir = File(context.cacheDir, "clipboard").apply {
-                if (!exists()) mkdirs()
-            }
-
-            val extension = header.fileName.substringAfterLast('.', "jpg")
-            val baseName = header.fileName.substringBeforeLast('.').replace(Regex("[^a-zA-Z0-9_]"), "_")
-            val cacheFile = File(cacheDir, "clip_${System.currentTimeMillis()}_${baseName}.${extension}")
-
-            zipFile.getInputStream(header).use { input ->
-                FileOutputStream(cacheFile).use { output ->
-                    input.copyTo(output)
+                val cacheDir = File(context.cacheDir, "clipboard").apply {
+                    if (!exists()) mkdirs()
                 }
-            }
 
-            cacheFile
+                val extension = header.fileName.substringAfterLast('.', "jpg")
+                val baseName = header.fileName.substringBeforeLast('.').replace(Regex("[^a-zA-Z0-9_]"), "_")
+                val cacheFile = File(cacheDir, "clip_${System.currentTimeMillis()}_${baseName}.${extension}")
+
+                zipFile.getInputStream(header).use { input ->
+                    FileOutputStream(cacheFile).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+
+                cacheFile
+            } finally {
+                runCatching { zipFile.close() }
+            }
         }.fold(
             onSuccess = { AppResult.Success(it) },
             onFailure = { AppResult.Error(AppException.GeneralException(it)) }

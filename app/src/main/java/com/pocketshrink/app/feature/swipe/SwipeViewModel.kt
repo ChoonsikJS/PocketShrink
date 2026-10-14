@@ -431,7 +431,7 @@ class SwipeViewModel @Inject constructor(
 
             is SwipeUiEvent.CreateNewFolderAndAssign -> {
                 val currentPhotos = uiState.value.photos.filter { it.id != event.photo.id }
-                val newBucketId = "custom_" + Math.abs(event.folderName.hashCode())
+                val newBucketId = "custom_" + Integer.toHexString(event.folderName.hashCode())
                 viewModelScope.launch {
                     photoRepository.movePhotoToBucket(event.photo.id, newBucketId, event.folderName)
                     emitSideEffect(SwipeUiSideEffect.ShowToast("'${event.folderName}' 폴더 생성 및 사진 이동 완료"))

@@ -497,7 +497,10 @@ class ArchiveRepositoryImpl @Inject constructor(
     override suspend fun deleteArchive(archiveId: String): AppResult<Unit> {
         val archive = database.archiveDao().getArchiveById(archiveId) ?: return AppResult.Success(Unit)
         val file = File(archive.absolutePath)
-        if (file.exists()) file.delete()
+        if (file.exists()) {
+            file.delete()
+            MediaScannerConnection.scanFile(context, arrayOf(archive.absolutePath), null, null)
+        }
         thumbnailCache.evictAll()
         database.archiveDao().deleteItemsByArchiveId(archiveId)
         database.photoDao().unmarkArchivedByArchiveId(archiveId)

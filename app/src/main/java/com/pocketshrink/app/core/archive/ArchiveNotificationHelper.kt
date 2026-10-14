@@ -14,12 +14,28 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * 아카이브 압축 진행 상태 알림 처리를 위한 인터페이스
+ */
+interface ArchiveNotificationHandler {
+    fun updateProgress(
+        folderName: String,
+        current: Int,
+        total: Int,
+        percentage: Float,
+        currentFileName: String
+    )
+    fun showCompleted(archiveName: String, savedBytes: Long)
+    fun showFailed(archiveName: String, errorMessage: String)
+    fun cancel()
+}
+
+/**
  * 🔔 아카이브 압축 백그라운드 진행 상황 시스템 알림창(Notification) 관리자
  */
 @Singleton
 class ArchiveNotificationHelper @Inject constructor(
     @ApplicationContext private val context: Context
-) {
+) : ArchiveNotificationHandler {
 
     companion object {
         const val CHANNEL_ID = "pocketshrink_archive_channel"
@@ -88,7 +104,7 @@ class ArchiveNotificationHelper @Inject constructor(
     /**
      * 압축 진행 중 실시간 진행률 알림 갱신 (Ongoing / Non-dismissible)
      */
-    fun updateProgress(
+    override fun updateProgress(
         folderName: String,
         current: Int,
         total: Int,
@@ -104,7 +120,7 @@ class ArchiveNotificationHelper @Inject constructor(
     /**
      * 압축 완료 알림 표시
      */
-    fun showCompleted(archiveName: String, savedBytes: Long) {
+    override fun showCompleted(archiveName: String, savedBytes: Long) {
         val formattedSaved = formatBytes(savedBytes)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
@@ -125,7 +141,7 @@ class ArchiveNotificationHelper @Inject constructor(
     /**
      * 압축 실패 알림 표시
      */
-    fun showFailed(archiveName: String, errorMessage: String) {
+    override fun showFailed(archiveName: String, errorMessage: String) {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle("⚠️ 아카이브 압축 실패")
@@ -145,7 +161,7 @@ class ArchiveNotificationHelper @Inject constructor(
     /**
      * 알림 제거
      */
-    fun cancel() {
+    override fun cancel() {
         runCatching {
             notificationManager?.cancel(NOTIFICATION_ID)
         }
