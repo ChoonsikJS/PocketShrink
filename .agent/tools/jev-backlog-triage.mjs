@@ -76,6 +76,13 @@ async function queryJevApi(apiKey, state, questions) {
   };
 }
 
+function requireApiKey(apiKey, command) {
+  if (!apiKey) {
+    console.error(`❌ '${command}' 명령은 로컬 폴백이 없습니다. TYPESAFE_API_KEY를 설정하세요.`);
+    process.exit(1);
+  }
+}
+
 // 3-A. 백로그/요구사항 트리아지 Jev 질문
 async function callJevBacklogTriage(apiKey, state, taskTitle) {
   const questions = {
@@ -103,7 +110,7 @@ async function callJevBacklogTriage(apiKey, state, taskTitle) {
     },
     complexity_score: {
       type: 'score',
-      instructions: 'Rate the technical complexity of this task from 1 to 10.',
+      instructions: 'How technically complex is this task?',
       criteria: [
         'Trivial 1-line change',
         'Simple styling change',
@@ -117,25 +124,19 @@ async function callJevBacklogTriage(apiKey, state, taskTitle) {
     }
   };
 
-  try {
-    const apiRes = await queryJevApi(apiKey, `Task: ${taskTitle}\nContext:\n${state}`, questions);
-    const answers = apiRes.answers;
-    return {
-      source: `JEV_API (${apiRes.model})`,
-      results: {
-        assigned_agent: answers.assigned_agent.choice,
-        decision_type: answers.decision_type.choice,
-        complexity_score: Math.min(10, Math.max(1, Math.round(answers.complexity_score.score * 3.3) || 5)),
-        needs_adr: answers.needs_adr.noul
-      }
-    };
-  } catch (err) {
-    return {
-      source: 'LOCAL_FALLBACK',
-      error: err.message,
-      results: heuristicBacklogDecision(taskTitle, state)
-    };
-  }
+  // API 실패는 휴리스틱 답으로 바꾸지 않고 그대로 에러로 올린다 (실패를 판정 결과로 오인 방지)
+  const apiRes = await queryJevApi(apiKey, `Task: ${taskTitle}\nContext:\n${state}`, questions);
+  const answers = apiRes.answers;
+  return {
+    source: `JEV_API (${apiRes.model})`,
+    results: {
+      assigned_agent: answers.assigned_agent.choice,
+      decision_type: answers.decision_type.choice,
+      // score는 레벨 인덱스(0~3) → 1~10으로 환산
+      complexity_score: Math.round(1 + answers.complexity_score.score * 3),
+      needs_adr: answers.needs_adr.noul
+    }
+  };
 }
 
 // 3-B. 💥 크래시 로그 / 에러 스택트레이스 초고속 1차 판정 (Crash Triage)
@@ -165,7 +166,7 @@ async function callJevCrashTriage(apiKey, errorLog) {
     },
     severity_score: {
       type: 'score',
-      instructions: 'Rate the severity and impact of this issue from minor to fatal.',
+      instructions: 'How severe is the impact of this issue on users?',
       criteria: [
         'Minor cosmetic glitch',
         'Noticeable lag or UI imperfection',
@@ -190,26 +191,18 @@ async function callJevCrashTriage(apiKey, errorLog) {
     }
   };
 
-  try {
-    const apiRes = await queryJevApi(apiKey, `Android Crash Log / Stacktrace:\n${errorLog}`, questions);
-    const answers = apiRes.answers;
-    return {
-      source: `JEV_API (${apiRes.model})`,
-      results: {
-        fault_domain: answers.fault_domain.choice,
-        assigned_agent: answers.assigned_agent.choice,
-        severity_score: Math.min(10, Math.max(1, Math.round(answers.severity_score.score * 3.3) || 8)),
-        is_fatal_crash: answers.is_fatal_crash.noul,
-        recommended_action: answers.recommended_action.choice
-      }
-    };
-  } catch (err) {
-    return {
-      source: 'LOCAL_FALLBACK',
-      error: err.message,
-      results: heuristicCrashDecision(errorLog)
-    };
-  }
+  const apiRes = await queryJevApi(apiKey, `Android Crash Log / Stacktrace:\n${errorLog}`, questions);
+  const answers = apiRes.answers;
+  return {
+    source: `JEV_API (${apiRes.model})`,
+    results: {
+      fault_domain: answers.fault_domain.choice,
+      assigned_agent: answers.assigned_agent.choice,
+      severity_score: Math.round(1 + answers.severity_score.score * 3),
+      is_fatal_crash: answers.is_fatal_crash.noul,
+      recommended_action: answers.recommended_action.choice
+    }
+  };
 }
 
 // 4. 로컬 휴리스틱 폴백 엔진 (백로그용)
@@ -488,27 +481,11 @@ async function main() {
       }
     };
 
-    if (apiKey) {
-      try {
-        console.log(`⚡ Sending today's backlog state to TypeSafe AI "Jev" System One endpoint...`);
-        const apiRes = await queryJevApi(apiKey, `Today Backlog Summary (2026-10-02):\n${todaySummary}`, questions);
-        renderTodayEvaluation(apiRes);
-        return;
-      } catch (err) {
-        console.log(`⚠️ API Error: ${err.message}. Using fallback.\n`);
-      }
-    }
-
-    renderTodayEvaluation({
-      source: 'LOCAL_FALLBACK',
-      model: 'jev-fallback',
-      answers: {
-        primary_breakthrough: { choice: 'TOUCH_LATENCY_AND_DATA_INTEGRITY', confidence: 0.98 },
-        leading_agent: { choice: 'android_core_dev', confidence: 0.92 },
-        stability_score: { score: 2.95, confidence: 0.95 },
-        is_production_ready: { noul: 0.99 }
-      }
-    });
+    // 휴리스틱이 없는 명령이므로 키가 없으면 가짜 답 대신 실패
+    requireApiKey(apiKey, command);
+    console.log(`⚡ Sending today's backlog state to TypeSafe AI "Jev" System One endpoint...`);
+    const apiRes = await queryJevApi(apiKey, `Today Backlog Summary (2026-10-02):\n${todaySummary}`, questions);
+    renderTodayEvaluation(apiRes);
     return;
   }
 
@@ -545,37 +522,21 @@ async function main() {
       }
     };
 
-    if (apiKey) {
-      try {
-        console.log(`⚡ Sending layout architecture state to TypeSafe AI Jev System One...`);
-        const state = {
-          platform: 'Android Jetpack Compose MD3',
-          screens: [
-            'FolderOrganizerScreen (LazyVerticalGrid)',
-            'ZipViewerScreen (LazyVerticalGrid)',
-            'CleanupHubScreen (RecentPhotos chunked Row, Folder LazyVerticalGrid)',
-            'FolderDetailScreen (Photo chunked Row)',
-            'SwipeCleanupScreen (BatchTrashReviewBottomSheet Grid)',
-            'PocketShrinkNavHost (NavigationBar vs NavigationRail)'
-          ]
-        };
-        const jevResponse = await queryJevApi(apiKey, state, questions);
-        renderAdaptiveEvaluation(jevResponse);
-        return;
-      } catch (err) {
-        console.warn(`⚠️ Jev API Error: ${err.message}. Falling back to deterministic architectural heuristics.`);
-      }
-    }
-
-    renderAdaptiveEvaluation({
-      source: 'LOCAL_FALLBACK',
-      model: 'jev-fallback',
-      answers: {
-        optimal_min_cell_size: { choice: '105.dp', confidence: 0.99 },
-        navigation_adaptivity: { choice: 'ADAPTIVE_RAIL_AND_BOTTOM_BAR', confidence: 0.97 },
-        chunked_row_strategy: { choice: 'DYNAMIC_WIDTH_BASED', confidence: 0.99 }
-      }
-    });
+    requireApiKey(apiKey, command);
+    console.log(`⚡ Sending layout architecture state to TypeSafe AI Jev System One...`);
+    const state = {
+      platform: 'Android Jetpack Compose MD3',
+      screens: [
+        'FolderOrganizerScreen (LazyVerticalGrid)',
+        'ZipViewerScreen (LazyVerticalGrid)',
+        'CleanupHubScreen (RecentPhotos chunked Row, Folder LazyVerticalGrid)',
+        'FolderDetailScreen (Photo chunked Row)',
+        'SwipeCleanupScreen (BatchTrashReviewBottomSheet Grid)',
+        'PocketShrinkNavHost (NavigationBar vs NavigationRail)'
+      ]
+    };
+    const jevResponse = await queryJevApi(apiKey, state, questions);
+    renderAdaptiveEvaluation(jevResponse);
     return;
   }
 
@@ -714,6 +675,6 @@ function renderAdaptiveEvaluation(res) {
 }
 
 main().catch(err => {
-  console.error('Fatal execution error:', err);
+  console.error('❌ 실행 실패 (판정 결과 없음):', err.message);
   process.exit(1);
 });

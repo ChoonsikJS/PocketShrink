@@ -66,6 +66,15 @@ For multi-step tasks, state a brief plan:
 
 Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
 
+## 5. Use Jev When It Helps
+
+**Use TypeSafe Jev whenever it would actually help; skip it when it wouldn't.**
+
+- Good fits: triaging a new requirement, breaking down the backlog, first-pass crash log triage. Run `node .agent/tools/jev-backlog-triage.mjs query|backlog|crash ...` (see `.agent/skills/jev-triage/SKILL.md`).
+- Skip it when code or a direct read already settles the question.
+- Treat Jev answers as inputs to your judgment, not decisions.
+- If the output says `LOCAL_FALLBACK`, no Jev call was made (no `TYPESAFE_API_KEY`); say so instead of calling it a Jev result.
+
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
