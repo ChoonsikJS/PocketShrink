@@ -30,8 +30,6 @@ local.properties
 .env.*
 !.env.example
 *.local.yml
-.agent/config.local.yml
-.agent/*.local.*
 *.key
 *.pem
 *credentials*

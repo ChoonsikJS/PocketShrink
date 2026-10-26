@@ -2,7 +2,7 @@
 
 - **작성일자**: 2026-09-30
 - **작성자**: `scrum_secretary`, `android_core_dev`
-- **상태**: 채택됨(Accepted)
+- **상태**: 대체됨(Superseded) — ADR-0005
 
 ---
 

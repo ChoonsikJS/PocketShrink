@@ -44,14 +44,11 @@
 
 ---
 
-## 👥 팀 구성 (Antigravity Multi-Agent Team)
+## 🤖 AI 개발 환경 (Claude Code)
 
 * 👑 **사장님 (Product Owner / Client)**: 최종 의사결정 및 방향성 지휘
-* 📝 **`scrum_secretary` (스크럼 서기)**: 실시간 회의록 작성(`docs/meetings/`), 요구사항 분석 및 백로그 관리
-* 🎨 **`ui_ux_designer` (UI/UX 디자이너)**: Material You 3 디자인 토큰 및 인터랙션 설계
-* ⚙️ **`android_core_dev` (코어 개발자)**: 클린 아키텍처, Room DB, ZipEngine, MediaStore 및 스토리지 물리 제어
-* 📱 **`android_ui_dev` (UI 개발자)**: Jetpack Compose 화면, 60fps 스와이프 제스처 및 네비게이션 구현
-* 🔍 **`code-reviewer` (품질 검증관)**: 계획 일치도 감사, SOLID 원칙 및 테스트 무결성 점검
+* 🤖 **Claude Code**: 프로젝트 규칙은 [`CLAUDE.md`](CLAUDE.md) 한 곳에서 관리 (ADR-0005)
+* ⚡ **Jev 트리아지**: `node scripts/jev-backlog-triage.mjs backlog | query | crash`
 
 ---
 

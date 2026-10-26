@@ -2,7 +2,7 @@
 
 - **작성일자**: 2026-10-02
 - **작성자**: `scrum_secretary`, `android_core_dev`
-- **상태**: 채택됨(Accepted)
+- **상태**: 채택됨(Accepted) — 에이전트 라우팅 및 도구 경로는 ADR-0005로 대체 (`scripts/jev-backlog-triage.mjs`)
 
 ---
 

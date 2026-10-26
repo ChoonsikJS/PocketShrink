@@ -1,7 +1,7 @@
 # ADR-000: [아키텍처 결정 제목]
 
 - **작성일자**: YYYY-MM-DD
-- **작성자**: `scrum_secretary`, `android_core_dev`
+- **작성자**: 작성자 이름
 - **상태**: 제안됨(Proposed) / 채택됨(Accepted) / 대체됨(Superseded) / 반려됨(Rejected)
 
 ---
