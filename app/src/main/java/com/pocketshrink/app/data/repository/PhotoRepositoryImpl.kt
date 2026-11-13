@@ -48,6 +48,8 @@ class PhotoRepositoryImpl @Inject constructor(
     private val repositoryScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var syncJob: Job? = null
     private val syncMutex = Mutex()
+    // 시작된 전체 스캔 횟수 (syncMutex 안에서만 증가)
+    @Volatile private var syncStartCount = 0
 
     private val _syncProgress = kotlinx.coroutines.flow.MutableStateFlow<com.pocketshrink.app.domain.model.SyncProgress>(com.pocketshrink.app.domain.model.SyncProgress.Idle)
     override val syncProgress: kotlinx.coroutines.flow.StateFlow<com.pocketshrink.app.domain.model.SyncProgress> = _syncProgress.asStateFlow()
@@ -371,7 +373,13 @@ class PhotoRepositoryImpl @Inject constructor(
     }
 
     override suspend fun syncMediaStore(): AppResult<Int> = withContext(Dispatchers.IO) {
+        val startCountAtRequest = syncStartCount
         syncMutex.withLock {
+            // 대기하는 동안 이 요청 이후에 시작된 스캔이 이미 끝났으면 그 결과로 충분하므로 재스캔 생략
+            if (syncStartCount > startCountAtRequest) {
+                return@withLock AppResult.Success(0)
+            }
+            syncStartCount++
             _syncProgress.value = com.pocketshrink.app.domain.model.SyncProgress.Scanning("기기 내 사진 색인 중...")
             val scanResult = mediaStoreScanner.scanAllPhotos()
             if (scanResult is AppResult.Error) {
