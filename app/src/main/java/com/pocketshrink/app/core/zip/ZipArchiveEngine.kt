@@ -324,6 +324,8 @@ class ZipArchiveEngineImpl @Inject constructor(
 
         if (tmpArchiveFile.exists()) tmpArchiveFile.delete()
 
+        // 용량 부족/복사 실패도 Failed로 전달되어 진행 상태가 초기화되도록 try 안에서 검사
+        try {
         // 1. 기존 아카이브를 임시 파일로 복사 전 디스크 가용 용량 사전 검증
         val requiredBytes = (targetFile.length() * 1.1 + totalBytes * 0.3).toLong()
         val availableBytes = parentDir.freeSpace
@@ -340,7 +342,6 @@ class ZipArchiveEngineImpl @Inject constructor(
         val startTime = System.currentTimeMillis()
         var processedBytes = 0L
 
-        try {
             val zipFile = ZipFile(tmpArchiveFile)
             if (!zipFile.isValidZipFile) {
                 throw AppException.ZipIntegrityFailed(targetFile.name, 0L, -1L)
@@ -567,6 +568,9 @@ class ZipArchiveEngineImpl @Inject constructor(
         val picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
         val targetDir = File(picturesDir, targetBucketName)
         val successfullyRestoredEntries = mutableListOf<String>()
+        val restoredFiles = mutableListOf<File>()
+        val restoredUris = mutableListOf<Uri>()
+        var totalBytes = 0L
 
         try {
             if (!targetDir.exists()) targetDir.mkdirs()
@@ -578,8 +582,6 @@ class ZipArchiveEngineImpl @Inject constructor(
             }
 
             val zipFile = ZipFile(archivePath)
-            val restoredUris = mutableListOf<Uri>()
-            var totalBytes = 0L
 
             val targets = if (entryNames.isEmpty()) {
                 zipFile.fileHeaders.filterNot { it.isDirectory }.map { it.fileName }
@@ -603,6 +605,7 @@ class ZipArchiveEngineImpl @Inject constructor(
                     }
                 }
 
+                restoredFiles.add(destFile)
                 destFile.outputStream().use { fos ->
                     zipFile.getInputStream(header).use { fis ->
                         fis.copyTo(fos)
@@ -636,12 +639,13 @@ class ZipArchiveEngineImpl @Inject constructor(
 
         } catch (t: Throwable) {
             // 원자적 롤백: 부분 복원 도중 실패 시 이미 풀려나온 잔여 파일 롤백 삭제
-            successfullyRestoredEntries.forEach { entryName ->
-                val baseName = entryName.substringAfterLast('/')
-                runCatching { File(targetDir, baseName).delete() }
-            }
+            // 실제로 이 복원에서 새로 쓴 파일만 삭제 (이름 충돌 시 기존 사진 보호)
+            restoredFiles.forEach { file -> runCatching { file.delete() } }
             emit(ZipRestoreProgress.Failed(t))
+            return@flow
         }
+        // try 밖에서 emit: 수집 측 예외가 롤백(복원 파일 삭제)을 유발하지 않도록 함
+        emit(ZipRestoreProgress.Completed(restoredUris, totalBytes))
     }.flowOn(Dispatchers.IO)
 
     override suspend fun verifyIntegrity(archivePath: String): AppResult<Boolean> =
